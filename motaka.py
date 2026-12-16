@@ -335,7 +335,7 @@ class Motaka:
         self._add_icon_button(sidebar, "restore", "Reset", self.reset, "R")
         ttk.Separator(sidebar, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=4)
         self.filter_btn = self._add_icon_button(
-            sidebar, "image-filter", "Filters", self.show_filter_menu, "F"
+            sidebar, "filter", "Filters", self.show_filter_menu, "F"
         )
         self.adjust_btn = self._add_icon_button(
             sidebar, "tune", "Adjustments", self.toggle_adjust_panel, "A"
