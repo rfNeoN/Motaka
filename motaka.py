@@ -1,4 +1,7 @@
 import math
+import ctypes
+import sys
+import os
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog, colorchooser
 
@@ -8,6 +11,11 @@ from tkinterdnd2 import TkinterDnD, DND_FILES
 
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from PIL import ImageEnhance, ImageOps, ImageTk
+
+try:
+    import pyi_splash
+except ImportError:
+    pyi_splash = None
 
 
 def _enhance(img, kind, factor):
@@ -205,6 +213,7 @@ class Motaka:
         self.root = root
         root.title("Motaka")
         root.state("zoomed")
+        self._set_window_icon()
         sv_ttk.set_theme("dark")
 
         self.current_image = None
@@ -254,6 +263,18 @@ class Motaka:
         self._configure_styles()
         self._build_ui()
         self._bind_shortcuts()
+
+    def _set_window_icon(self):
+        if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+            path = os.path.join(sys._MEIPASS, "motaka.ico")
+        else:
+            path = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)), "motaka.ico"
+            )
+        try:
+            self.root.iconbitmap(default=path)
+        except Exception:
+            pass
 
     def _configure_styles(self):
         style = ttk.Style()
@@ -1177,6 +1198,15 @@ class Motaka:
 
 
 if __name__ == "__main__":
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("com.motaka.app")
+    except Exception:
+        pass
+
     root = TkinterDnD.Tk()
     Motaka(root)
+
+    if pyi_splash is not None:
+        pyi_splash.close()
+
     root.mainloop()
