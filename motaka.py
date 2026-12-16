@@ -17,6 +17,11 @@ try:
 except ImportError:
     pyi_splash = None
 
+try:
+    import pywinstyles
+except ImportError:
+    pywinstyles = None
+
 
 def _enhance(img, kind, factor):
     if img.mode == "RGBA":
@@ -215,6 +220,7 @@ class Motaka:
         root.state("zoomed")
         self._set_window_icon()
         sv_ttk.set_theme("dark")
+        self._set_dark_title_bar()
 
         self.current_image = None
         self.original = None
@@ -273,6 +279,23 @@ class Motaka:
             )
         try:
             self.root.iconbitmap(default=path)
+        except Exception:
+            pass
+
+    def _set_dark_title_bar(self):
+        if pywinstyles is None:
+            return
+
+        try:
+            version = sys.getwindowsversion()
+            if version.major == 10 and version.build >= 22000:
+                pywinstyles.change_header_color(self.root, "#0d0d0d")
+                pywinstyles.change_title_color(self.root, "#e0e0e0")
+                pywinstyles.change_border_color(self.root, "#2a2a2a")
+            elif version.major == 10:
+                pywinstyles.apply_style(self.root, "dark")
+                self.root.wm_attributes("-alpha", 0.99)
+                self.root.wm_attributes("-alpha", 1)
         except Exception:
             pass
 
