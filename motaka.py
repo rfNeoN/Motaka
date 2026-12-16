@@ -8,6 +8,7 @@ from tkinter_icons import MaterialIcon
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from PIL import ImageEnhance, ImageOps, ImageTk
 
+
 def _enhance(img, kind, factor):
     if img.mode == "RGBA":
         r, g, b, a = img.split()
@@ -44,16 +45,26 @@ class TextDialog(tk.Toplevel):
         entry.grid(row=0, column=1, padx=8, pady=6)
         entry.focus_set()
 
-        ttk.Label(self, text="Font size:").grid(row=1, column=0, sticky=tk.W, padx=8, pady=6)
+        ttk.Label(self, text="Font size:").grid(
+            row=1, column=0, sticky=tk.W, padx=8, pady=6
+        )
         self.size_var = tk.IntVar(value=size)
         ttk.Spinbox(self, from_=1, to=500, textvariable=self.size_var, width=10).grid(
             row=1, column=1, sticky=tk.W, padx=8, pady=6
         )
 
-        ttk.Label(self, text="Color:").grid(row=2, column=0, sticky=tk.W, padx=8, pady=6)
+        ttk.Label(self, text="Color:").grid(
+            row=2, column=0, sticky=tk.W, padx=8, pady=6
+        )
         self.color_var = tk.StringVar(value=color)
-        self.color_btn = tk.Button(self, text="Choose…", width=12, bg=color, fg="white",
-                                   command=self._pick_color)
+        self.color_btn = tk.Button(
+            self,
+            text="Choose…",
+            width=12,
+            bg=color,
+            fg="white",
+            command=self._pick_color,
+        )
         self.color_btn.grid(row=2, column=1, sticky=tk.W, padx=8, pady=6)
 
         btn = ttk.Frame(self)
@@ -72,8 +83,9 @@ class TextDialog(tk.Toplevel):
         self.wait_window(self)
 
     def _pick_color(self):
-        c = colorchooser.askcolor(color=self.color_var.get(), parent=self,
-                                  title="Text color")[1]
+        c = colorchooser.askcolor(
+            color=self.color_var.get(), parent=self, title="Text color"
+        )[1]
         if c:
             self.color_var.set(c)
             self.color_btn.config(bg=c)
@@ -88,7 +100,9 @@ class TextDialog(tk.Toplevel):
             if size < 1:
                 raise ValueError
         except (ValueError, tk.TclError):
-            messagebox.showwarning("Add Text", "Size must be a positive integer.", parent=self)
+            messagebox.showwarning(
+                "Add Text", "Size must be a positive integer.", parent=self
+            )
             return
         self.result = (text, size, self.color_var.get())
         self.destroy()
@@ -105,29 +119,40 @@ class ShapeDialog(tk.Toplevel):
         self.grab_set()
         self.result = None
 
-        ttk.Label(self, text="Shape:").grid(row=0, column=0, sticky=tk.W, padx=8, pady=6)
+        ttk.Label(self, text="Shape:").grid(
+            row=0, column=0, sticky=tk.W, padx=8, pady=6
+        )
         self.shape_var = tk.StringVar(value=shape)
         cb = ttk.Combobox(self, textvariable=self.shape_var, state="readonly", width=12)
         cb["values"] = ("Rectangle", "Ellipse", "Line", "Arrow")
         cb.grid(row=0, column=1, padx=8, pady=6)
 
-        ttk.Label(self, text="Color:").grid(row=1, column=0, sticky=tk.W, padx=8, pady=6)
+        ttk.Label(self, text="Color:").grid(
+            row=1, column=0, sticky=tk.W, padx=8, pady=6
+        )
         self.color_var = tk.StringVar(value=color)
-        self.color_btn = tk.Button(self, text="Choose…", width=12, bg=color, fg="white",
-                                   command=self._pick_color)
+        self.color_btn = tk.Button(
+            self,
+            text="Choose…",
+            width=12,
+            bg=color,
+            fg="white",
+            command=self._pick_color,
+        )
         self.color_btn.grid(row=1, column=1, sticky=tk.W, padx=8, pady=6)
 
-        ttk.Label(self, text="Width:").grid(row=2, column=0, sticky=tk.W, padx=8, pady=6)
+        ttk.Label(self, text="Width:").grid(
+            row=2, column=0, sticky=tk.W, padx=8, pady=6
+        )
         self.width_var = tk.IntVar(value=width)
         ttk.Spinbox(self, from_=1, to=30, textvariable=self.width_var, width=10).grid(
             row=2, column=1, sticky=tk.W, padx=8, pady=6
         )
 
         self.fill_var = tk.BooleanVar(value=fill)
-        ttk.Checkbutton(self, text="Fill (Rectangle/Ellipse only)",
-                        variable=self.fill_var).grid(
-            row=3, column=0, columnspan=2, sticky=tk.W, padx=8, pady=6
-        )
+        ttk.Checkbutton(
+            self, text="Fill (Rectangle/Ellipse only)", variable=self.fill_var
+        ).grid(row=3, column=0, columnspan=2, sticky=tk.W, padx=8, pady=6)
 
         btn = ttk.Frame(self)
         btn.grid(row=4, column=0, columnspan=2, pady=10)
@@ -145,8 +170,9 @@ class ShapeDialog(tk.Toplevel):
         self.wait_window(self)
 
     def _pick_color(self):
-        c = colorchooser.askcolor(color=self.color_var.get(), parent=self,
-                                  title="Shape color")[1]
+        c = colorchooser.askcolor(
+            color=self.color_var.get(), parent=self, title="Shape color"
+        )[1]
         if c:
             self.color_var.set(c)
             self.color_btn.config(bg=c)
@@ -157,20 +183,26 @@ class ShapeDialog(tk.Toplevel):
             if w < 1:
                 raise ValueError
         except (ValueError, tk.TclError):
-            messagebox.showwarning("Draw Shape", "Width must be a positive integer.",
-                                   parent=self)
+            messagebox.showwarning(
+                "Draw Shape", "Width must be a positive integer.", parent=self
+            )
             return
-        self.result = (self.shape_var.get(), self.color_var.get(), w, self.fill_var.get())
+        self.result = (
+            self.shape_var.get(),
+            self.color_var.get(),
+            w,
+            self.fill_var.get(),
+        )
         self.destroy()
 
     def _cancel(self):
         self.destroy()
 
 
-class SimplePhotoshop:
+class Motaka:
     def __init__(self, root):
         self.root = root
-        root.title("Simple Photoshop")
+        root.title("Motaka")
         root.state("zoomed")
         sv_ttk.set_theme("dark")
 
@@ -213,6 +245,10 @@ class SimplePhotoshop:
         self.tool_buttons = {}
         self.filter_btn = None
         self.hand_btn = None
+        self.adjust_btn = None
+        self.adjust_frame = None
+        self.adjust_visible = False
+        self._checker_cache = {}
 
         self._configure_styles()
         self._build_ui()
@@ -226,9 +262,13 @@ class SimplePhotoshop:
         status_frame = ttk.Frame(self.root)
         status_frame.pack(side=tk.BOTTOM, fill=tk.X, padx=6, pady=3)
         self.status = tk.StringVar(value="Open an image to start")
-        ttk.Label(status_frame, textvariable=self.status, anchor=tk.W).pack(side=tk.LEFT)
+        ttk.Label(status_frame, textvariable=self.status, anchor=tk.W).pack(
+            side=tk.LEFT
+        )
         self.zoom_var = tk.StringVar(value="")
-        ttk.Label(status_frame, textvariable=self.zoom_var, anchor=tk.E).pack(side=tk.RIGHT)
+        ttk.Label(status_frame, textvariable=self.zoom_var, anchor=tk.E).pack(
+            side=tk.RIGHT
+        )
 
         sidebar = ttk.Frame(self.root, padding=4)
         sidebar.pack(side=tk.LEFT, fill=tk.Y)
@@ -240,17 +280,27 @@ class SimplePhotoshop:
         self._add_icon_button(sidebar, "restore", "Reset", self.reset, "R")
         ttk.Separator(sidebar, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=4)
         self.filter_btn = self._add_icon_button(
-            sidebar, "image-filter", "Filters", self.show_filter_menu, "F")
+            sidebar, "image-filter", "Filters", self.show_filter_menu, "F"
+        )
+        self.adjust_btn = self._add_icon_button(
+            sidebar, "tune", "Adjustments", self.toggle_adjust_panel, "A"
+        )
         ttk.Separator(sidebar, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=4)
         self.tool_buttons["crop"] = self._add_icon_button(
-            sidebar, "crop", "Crop", self.start_crop, "C")
-        self._add_icon_button(sidebar, "rotate-right", "Rotate", self.rotate_dialog, "↻")
-        self._add_icon_button(sidebar, "image-size-select-large", "Resize",
-                              self.resize_dialog, "Sz")
+            sidebar, "crop", "Crop", self.start_crop, "C"
+        )
+        self._add_icon_button(
+            sidebar, "rotate-right", "Rotate", self.rotate_dialog, "↻"
+        )
+        self._add_icon_button(
+            sidebar, "image-size-select-large", "Resize", self.resize_dialog, "Sz"
+        )
         self.tool_buttons["text"] = self._add_icon_button(
-            sidebar, "format-text", "Text", self.start_text, "T")
+            sidebar, "format-text", "Text", self.start_text, "T"
+        )
         self.tool_buttons["shape"] = self._add_icon_button(
-            sidebar, "shape", "Shape", self.start_shape, "◇")
+            sidebar, "shape", "Shape", self.start_shape, "◇"
+        )
         ttk.Separator(sidebar, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=4)
         self.tool_buttons["hand"] = self._add_hand_button(sidebar)
         ttk.Separator(sidebar, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=4)
@@ -272,24 +322,23 @@ class SimplePhotoshop:
         self.canvas.bind("<ButtonRelease-2>", self.on_pan_end)
         self.canvas.bind("<Control-MouseWheel>", self.on_mouse_wheel)
         self.canvas.bind("<Control-Button-4>", lambda e: self._zoom_at(e.x, e.y, 1.1))
-        self.canvas.bind("<Control-Button-5>", lambda e: self._zoom_at(e.x, e.y, 1 / 1.1))
+        self.canvas.bind(
+            "<Control-Button-5>", lambda e: self._zoom_at(e.x, e.y, 1 / 1.1)
+        )
         self.canvas.bind("<Motion>", self.on_mouse_move)
 
         self._build_adjust_panel(main)
 
     def _icon(self, name, size=18, color="#d4d4d4"):
-      key = (name, size, color)
-      if key in self._icons:
-         return self._icons[key]
-      try:
-         ic = MaterialIcon(name, size=size, color=color)
-      except Exception:
-         ic = None
-      self._icons[key] = ic
-      return ic
-
-      self._icons[key] = ic
-      return ic
+        key = (name, size, color)
+        if key in self._icons:
+            return self._icons[key]
+        try:
+            ic = MaterialIcon(name, size=size, color=color)
+        except Exception:
+            ic = None
+        self._icons[key] = ic
+        return ic
 
     def _icon_image(self, icon_name):
         ic = self._icon(icon_name)
@@ -304,12 +353,22 @@ class SimplePhotoshop:
     def _add_icon_button(self, parent, icon_name, tooltip, command, fallback_text):
         img = self._icon_image(icon_name)
         if img is not None:
-            btn = ttk.Button(parent, image=img, command=command,
-                             style="Sidebar.TButton", takefocus=False)
+            btn = ttk.Button(
+                parent,
+                image=img,
+                command=command,
+                style="Sidebar.TButton",
+                takefocus=False,
+            )
             btn._photo = img
         else:
-            btn = ttk.Button(parent, text=fallback_text, command=command,
-                             style="Sidebar.TButton", takefocus=False)
+            btn = ttk.Button(
+                parent,
+                text=fallback_text,
+                command=command,
+                style="Sidebar.TButton",
+                takefocus=False,
+            )
         btn.pack(fill=tk.X, pady=1)
         self._attach_tooltip(btn, tooltip)
         return btn
@@ -317,18 +376,29 @@ class SimplePhotoshop:
     def _add_hand_button(self, parent):
         img = self._icon_image("pan-tool")
         if img is not None:
-            btn = ttk.Button(parent, image=img, command=self.toggle_hand,
-                             style="Sidebar.TButton", takefocus=False)
+            btn = ttk.Button(
+                parent,
+                image=img,
+                command=self.toggle_hand,
+                style="Sidebar.TButton",
+                takefocus=False,
+            )
             btn._photo = img
         else:
-            btn = ttk.Button(parent, text="✋", command=self.toggle_hand,
-                             style="Sidebar.TButton", takefocus=False)
+            btn = ttk.Button(
+                parent,
+                text="✋",
+                command=self.toggle_hand,
+                style="Sidebar.TButton",
+                takefocus=False,
+            )
         btn.pack(fill=tk.X, pady=1)
         self._attach_tooltip(btn, "Hand (H)")
         return btn
 
     def _attach_tooltip(self, widget, text):
         state = {"tip": None}
+
         def enter(_):
             if state["tip"] is not None:
                 return
@@ -337,36 +407,60 @@ class SimplePhotoshop:
             tip = tk.Toplevel(widget)
             tip.wm_overrideredirect(True)
             tip.wm_geometry(f"+{x}+{y}")
-            tk.Label(tip, text=text, bg="#3a3a3a", fg="#e6e6e6",
-                     padx=8, pady=4, bd=0).pack()
+            tk.Label(
+                tip, text=text, bg="#3a3a3a", fg="#e6e6e6", padx=8, pady=4, bd=0
+            ).pack()
             state["tip"] = tip
+
         def leave(_):
             if state["tip"] is not None:
                 state["tip"].destroy()
                 state["tip"] = None
+
         widget.bind("<Enter>", enter)
         widget.bind("<Leave>", leave)
         widget.bind("<ButtonPress>", leave)
 
     def _build_adjust_panel(self, parent):
         frame = ttk.LabelFrame(parent, text="Adjustments", padding=8)
-        frame.pack(side=tk.RIGHT, fill=tk.Y, padx=(6, 0))
+        self.adjust_frame = frame
+        self.adjust_visible = False
 
         for name in ("Brightness", "Contrast", "Saturation", "Sharpness"):
             lbl = ttk.Label(frame, text=f"{name}: 1.00", anchor=tk.W)
             lbl.pack(fill=tk.X)
             var = tk.DoubleVar(value=1.0)
-            ttk.Scale(frame, from_=0.0, to=2.0, variable=var,
-                      orient=tk.HORIZONTAL, length=180,
-                      command=lambda v, n=name: self._on_adjust_change(n, v)
-                      ).pack(fill=tk.X, pady=(0, 6))
+            ttk.Scale(
+                frame,
+                from_=0.0,
+                to=2.0,
+                variable=var,
+                orient=tk.HORIZONTAL,
+                length=180,
+                command=lambda v, n=name: self._on_adjust_change(n, v),
+            ).pack(fill=tk.X, pady=(0, 6))
             self.adjust_vars[name] = var
             self.adjust_labels[name] = lbl
 
         btns = ttk.Frame(frame)
         btns.pack(fill=tk.X, pady=(4, 0))
-        ttk.Button(btns, text="Apply", command=self.apply_adjustments).pack(side=tk.LEFT, padx=2)
-        ttk.Button(btns, text="Cancel", command=self.cancel_adjustments).pack(side=tk.LEFT, padx=2)
+        ttk.Button(btns, text="Apply", command=self.apply_adjustments).pack(
+            side=tk.LEFT, padx=2
+        )
+        ttk.Button(btns, text="Cancel", command=self.cancel_adjustments).pack(
+            side=tk.LEFT, padx=2
+        )
+
+    def toggle_adjust_panel(self):
+        self.adjust_visible = not self.adjust_visible
+        if self.adjust_visible:
+            self.adjust_frame.pack(side=tk.RIGHT, fill=tk.Y, padx=(6, 0))
+            if self.adjust_btn is not None:
+                self.adjust_btn.configure(style="Accent.TButton")
+        else:
+            self.adjust_frame.pack_forget()
+            if self.adjust_btn is not None:
+                self.adjust_btn.configure(style="Sidebar.TButton")
 
     def _bind_shortcuts(self):
         self.root.bind("<Control-o>", lambda e: self.open_image())
@@ -430,12 +524,27 @@ class SimplePhotoshop:
     def show_filter_menu(self):
         if self.current_image is None:
             return
-        menu = tk.Menu(self.root, tearoff=0,
-                       bg="#2b2b2b", fg="#e6e6e6",
-                       activebackground="#3a6ea5", activeforeground="white",
-                       bd=0, relief=tk.FLAT)
-        for name in ("Grayscale", "Blur", "Sharpen", "Sepia", "Invert",
-                     "Brightness+", "Brightness-", "Contrast+", "Contrast-"):
+        menu = tk.Menu(
+            self.root,
+            tearoff=0,
+            bg="#2b2b2b",
+            fg="#e6e6e6",
+            activebackground="#3a6ea5",
+            activeforeground="white",
+            bd=0,
+            relief=tk.FLAT,
+        )
+        for name in (
+            "Grayscale",
+            "Blur",
+            "Sharpen",
+            "Sepia",
+            "Invert",
+            "Brightness+",
+            "Brightness-",
+            "Contrast+",
+            "Contrast-",
+        ):
             menu.add_command(label=name, command=lambda n=name: self.apply_filter(n))
         x = self.filter_btn.winfo_rootx() + self.filter_btn.winfo_width()
         y = self.filter_btn.winfo_rooty()
@@ -443,8 +552,11 @@ class SimplePhotoshop:
 
     def open_image(self):
         path = filedialog.askopenfilename(
-            filetypes=[("Images", "*.png *.jpg *.jpeg *.bmp *.gif *.webp"),
-                       ("All files", "*.*")])
+            filetypes=[
+                ("Images", "*.png *.jpg *.jpeg *.bmp *.gif *.webp"),
+                ("All files", "*.*"),
+            ]
+        )
         if not path:
             return
         self._cancel_modes()
@@ -457,14 +569,16 @@ class SimplePhotoshop:
         self.pan_x = self.pan_y = 0
         self.refresh()
         self.status.set(
-            f"Opened: {path}  ({self.current_image.width}x{self.current_image.height})")
+            f"Opened: {path}  ({self.current_image.width}x{self.current_image.height})"
+        )
 
     def save_image(self):
         if not self.current_image:
             return
         path = filedialog.asksaveasfilename(
             defaultextension=".png",
-            filetypes=[("PNG", "*.png"), ("JPEG", "*.jpg"), ("All files", "*.*")])
+            filetypes=[("PNG", "*.png"), ("JPEG", "*.jpg"), ("All files", "*.*")],
+        )
         if not path:
             return
         img = self.current_image
@@ -500,6 +614,27 @@ class SimplePhotoshop:
         self.refresh()
         self.status.set("Reset to original")
 
+    def _checkerboard(self, w, h, tile=16):
+        key = (w, h)
+        cached = self._checker_cache.get(key)
+        if cached is not None:
+            return cached
+        s = tile * 2
+        light = (200, 200, 200)
+        dark = (150, 150, 150)
+        tile_img = Image.new("RGB", (s, s), light)
+        d = ImageDraw.Draw(tile_img)
+        d.rectangle((tile, 0, s - 1, tile - 1), fill=dark)
+        d.rectangle((0, tile, tile - 1, s - 1), fill=dark)
+        board = Image.new("RGB", (w, h), light)
+        for y in range(0, h, s):
+            for x in range(0, w, s):
+                board.paste(tile_img, (x, y))
+        if len(self._checker_cache) >= 8:
+            self._checker_cache.clear()
+        self._checker_cache[key] = board
+        return board
+
     def refresh(self):
         if self.current_image is None:
             return
@@ -511,13 +646,21 @@ class SimplePhotoshop:
         dw, dh = max(1, int(iw * self.scale)), max(1, int(ih * self.scale))
 
         disp = self.current_image.resize((dw, dh), Image.LANCZOS)
+        if self.current_image.mode == "RGBA":
+            amin, _amax = self.current_image.getchannel("A").getextrema()
+            if amin < 255:
+                board = self._checkerboard(dw, dh)
+                out = board.copy()
+                out.paste(disp, (0, 0), disp)
+                disp = out
         self.photo = ImageTk.PhotoImage(disp)
 
         self.canvas.delete("all")
         self.offset_x = (cw - dw) // 2 + self.pan_x
         self.offset_y = (ch - dh) // 2 + self.pan_y
         self.image_item_id = self.canvas.create_image(
-            self.offset_x, self.offset_y, anchor=tk.NW, image=self.photo)
+            self.offset_x, self.offset_y, anchor=tk.NW, image=self.photo
+        )
         self.zoom_var.set(f"Zoom: {int(self.scale * 100)}%")
 
     def _apply_pan(self):
@@ -535,7 +678,8 @@ class SimplePhotoshop:
         if self.scale <= 0:
             return 0, 0
         return int((cx - self.offset_x) / self.scale), int(
-            (cy - self.offset_y) / self.scale)
+            (cy - self.offset_y) / self.scale
+        )
 
     def zoom_fit(self):
         self.user_zoom = 1.0
@@ -545,14 +689,16 @@ class SimplePhotoshop:
     def zoom_in(self):
         if self.current_image is None:
             return
-        self._zoom_at(self.canvas.winfo_width() // 2,
-                      self.canvas.winfo_height() // 2, 1.25)
+        self._zoom_at(
+            self.canvas.winfo_width() // 2, self.canvas.winfo_height() // 2, 1.25
+        )
 
     def zoom_out(self):
         if self.current_image is None:
             return
-        self._zoom_at(self.canvas.winfo_width() // 2,
-                      self.canvas.winfo_height() // 2, 0.8)
+        self._zoom_at(
+            self.canvas.winfo_width() // 2, self.canvas.winfo_height() // 2, 0.8
+        )
 
     def on_mouse_wheel(self, evt):
         if self.current_image is None:
@@ -621,7 +767,9 @@ class SimplePhotoshop:
         elif name == "Sepia":
             alpha = img.split()[3] if img.mode == "RGBA" else None
             gray = img.convert("L")
-            out = ImageOps.colorize(gray, black="#382814", white="#f0e6d2", mid="#b8916b")
+            out = ImageOps.colorize(
+                gray, black="#382814", white="#f0e6d2", mid="#b8916b"
+            )
             if alpha:
                 out.putalpha(alpha)
             img = out if out.mode == "RGBA" else out.convert("RGBA")
@@ -719,9 +867,14 @@ class SimplePhotoshop:
     def rotate_dialog(self):
         if self.current_image is None:
             return
-        angle = simpledialog.askfloat("Rotate", "Angle in degrees (clockwise):",
-                                      initialvalue=90, minvalue=-360, maxvalue=360,
-                                      parent=self.root)
+        angle = simpledialog.askfloat(
+            "Rotate",
+            "Angle in degrees (clockwise):",
+            initialvalue=90,
+            minvalue=-360,
+            maxvalue=360,
+            parent=self.root,
+        )
         if angle is None:
             return
         self._cancel_modes()
@@ -736,8 +889,13 @@ class SimplePhotoshop:
         if self.current_image is None:
             return
         w, h = self.current_image.size
-        new_w = simpledialog.askinteger("Resize", f"New width (current {w}):",
-                                        initialvalue=w, minvalue=1, parent=self.root)
+        new_w = simpledialog.askinteger(
+            "Resize",
+            f"New width (current {w}):",
+            initialvalue=w,
+            minvalue=1,
+            parent=self.root,
+        )
         if not new_w:
             return
         new_h = max(1, int(h * new_w / w))
@@ -754,8 +912,9 @@ class SimplePhotoshop:
             return
         self._cancel_modes()
         self._exit_hand_mode()
-        dlg = TextDialog(self.root, self.pending_text,
-                         self.pending_font_size, self.pending_color)
+        dlg = TextDialog(
+            self.root, self.pending_text, self.pending_font_size, self.pending_color
+        )
         if dlg.result is None:
             return
         self.pending_text, self.pending_font_size, self.pending_color = dlg.result
@@ -765,8 +924,12 @@ class SimplePhotoshop:
         self.status.set(f"Click on the image to place: '{self.pending_text}'")
 
     def _load_font(self, size):
-        for candidate in ("arial.ttf", "Arial.ttf", "DejaVuSans.ttf",
-                          "/System/Library/Fonts/Helvetica.ttc"):
+        for candidate in (
+            "arial.ttf",
+            "Arial.ttf",
+            "DejaVuSans.ttf",
+            "/System/Library/Fonts/Helvetica.ttc",
+        ):
             try:
                 return ImageFont.truetype(candidate, size)
             except OSError:
@@ -781,8 +944,9 @@ class SimplePhotoshop:
         self.push_undo()
         draw = ImageDraw.Draw(self.current_image)
         font = self._load_font(self.pending_font_size)
-        draw.text((ix, iy), self.pending_text, fill=self.pending_color,
-                  font=font, anchor="mm")
+        draw.text(
+            (ix, iy), self.pending_text, fill=self.pending_color, font=font, anchor="mm"
+        )
         self._cancel_modes()
         self.refresh()
         self.status.set(f"Text placed at ({ix}, {iy}) (centered)")
@@ -792,11 +956,18 @@ class SimplePhotoshop:
             return
         self._cancel_modes()
         self._exit_hand_mode()
-        dlg = ShapeDialog(self.root, self.shape_type, self.shape_color,
-                          self.shape_width, self.shape_fill)
+        dlg = ShapeDialog(
+            self.root,
+            self.shape_type,
+            self.shape_color,
+            self.shape_width,
+            self.shape_fill,
+        )
         if dlg.result is None:
             return
-        self.shape_type, self.shape_color, self.shape_width, self.shape_fill = dlg.result
+        self.shape_type, self.shape_color, self.shape_width, self.shape_fill = (
+            dlg.result
+        )
         self.shape_mode = True
         self.shape_start = None
         self.canvas.config(cursor="crosshair")
@@ -807,17 +978,23 @@ class SimplePhotoshop:
         draw = ImageDraw.Draw(self.current_image)
         fill = self.shape_color if self.shape_fill else None
         if self.shape_type == "Rectangle":
-            draw.rectangle((x0, y0, x1, y1), outline=self.shape_color,
-                           width=self.shape_width, fill=fill)
+            draw.rectangle(
+                (x0, y0, x1, y1),
+                outline=self.shape_color,
+                width=self.shape_width,
+                fill=fill,
+            )
         elif self.shape_type == "Ellipse":
-            draw.ellipse((x0, y0, x1, y1), outline=self.shape_color,
-                         width=self.shape_width, fill=fill)
+            draw.ellipse(
+                (x0, y0, x1, y1),
+                outline=self.shape_color,
+                width=self.shape_width,
+                fill=fill,
+            )
         elif self.shape_type == "Line":
-            draw.line((x0, y0, x1, y1), fill=self.shape_color,
-                      width=self.shape_width)
+            draw.line((x0, y0, x1, y1), fill=self.shape_color, width=self.shape_width)
         elif self.shape_type == "Arrow":
-            draw.line((x0, y0, x1, y1), fill=self.shape_color,
-                      width=self.shape_width)
+            draw.line((x0, y0, x1, y1), fill=self.shape_color, width=self.shape_width)
             angle = math.atan2(y1 - y0, x1 - x0)
             ah = max(self.shape_width * 4, 15)
             head_angle = math.pi / 7
@@ -855,7 +1032,8 @@ class SimplePhotoshop:
                 self.canvas.delete(self.crop_rect)
             x0, y0 = self.crop_start
             self.crop_rect = self.canvas.create_rectangle(
-                x0, y0, evt.x, evt.y, outline="yellow", width=2, dash=(4, 4))
+                x0, y0, evt.x, evt.y, outline="yellow", width=2, dash=(4, 4)
+            )
         elif self.shape_mode and self.shape_start:
             if self.shape_preview:
                 self.canvas.delete(self.shape_preview)
@@ -863,17 +1041,22 @@ class SimplePhotoshop:
             x1, y1 = evt.x, evt.y
             if self.shape_type in ("Line", "Arrow"):
                 self.shape_preview = self.canvas.create_line(
-                    x0, y0, x1, y1, fill=self.shape_color,
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    fill=self.shape_color,
                     width=self.shape_width,
-                    arrow=tk.LAST if self.shape_type == "Arrow" else tk.NONE)
+                    arrow=tk.LAST if self.shape_type == "Arrow" else tk.NONE,
+                )
             elif self.shape_type == "Rectangle":
                 self.shape_preview = self.canvas.create_rectangle(
-                    x0, y0, x1, y1, outline=self.shape_color,
-                    width=self.shape_width)
+                    x0, y0, x1, y1, outline=self.shape_color, width=self.shape_width
+                )
             elif self.shape_type == "Ellipse":
                 self.shape_preview = self.canvas.create_oval(
-                    x0, y0, x1, y1, outline=self.shape_color,
-                    width=self.shape_width)
+                    x0, y0, x1, y1, outline=self.shape_color, width=self.shape_width
+                )
 
     def on_mouse_up(self, evt):
         if self.hand_mode:
@@ -930,5 +1113,5 @@ class SimplePhotoshop:
 
 if __name__ == "__main__":
     root = tk.Tk()
-    SimplePhotoshop(root)
+    Motaka(root)
     root.mainloop()
