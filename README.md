@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="motaka.png" alt="Motaka icon" width="120">
+</p>
+
 # Motaka
 
 A simple image editor built with Python, Tkinter, and Pillow. Side project for uni.
