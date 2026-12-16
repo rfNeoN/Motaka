@@ -206,6 +206,7 @@ class SimplePhotoshop:
         self.original = None
         self.undo_stack = []
         self.photo = None
+        self.image_item_id = None
 
         self.scale = 1.0
         self.offset_x = self.offset_y = 0
@@ -481,10 +482,21 @@ class SimplePhotoshop:
         self.canvas.delete("all")
         self.offset_x = (cw - dw) // 2 + self.pan_x
         self.offset_y = (ch - dh) // 2 + self.pan_y
-        self.canvas.create_image(
+        self.image_item_id = self.canvas.create_image(
             self.offset_x, self.offset_y, anchor=tk.NW, image=self.photo
         )
         self.zoom_var.set(f"Zoom: {int(self.scale * 100)}%")
+
+    def _apply_pan(self):
+        if self.image_item_id is None or self.current_image is None:
+            return
+        cw = max(self.canvas.winfo_width(), 1)
+        ch = max(self.canvas.winfo_height(), 1)
+        iw, ih = self.current_image.size
+        dw, dh = max(1, int(iw * self.scale)), max(1, int(ih * self.scale))
+        self.offset_x = (cw - dw) // 2 + self.pan_x
+        self.offset_y = (ch - dh) // 2 + self.pan_y
+        self.canvas.coords(self.image_item_id, self.offset_x, self.offset_y)
 
     def canvas_to_image(self, cx, cy):
         if self.scale <= 0:
@@ -544,7 +556,7 @@ class SimplePhotoshop:
         self.pan_x += dx
         self.pan_y += dy
         self.pan_anchor = (evt.x, evt.y)
-        self.refresh()
+        self._apply_pan()
 
     def on_pan_end(self, evt):
         self.pan_anchor = None
@@ -838,7 +850,7 @@ class SimplePhotoshop:
             self.pan_x += dx
             self.pan_y += dy
             self.pan_anchor = (evt.x, evt.y)
-            self.refresh()
+            self._apply_pan()
             return
         if self.crop_mode and self.crop_start:
             if self.crop_rect:
