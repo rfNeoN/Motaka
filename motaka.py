@@ -4,6 +4,7 @@ from tkinter import ttk, filedialog, messagebox, simpledialog, colorchooser
 
 import sv_ttk
 from tkinter_icons import MaterialIcon
+from tkinterdnd2 import TkinterDnD, DND_FILES
 
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from PIL import ImageEnhance, ImageOps, ImageTk
@@ -139,14 +140,14 @@ class ShapeDialog(tk.Toplevel):
             fg="white",
             command=self._pick_color,
         )
-        self.color_btn.grid(row=1, column=1, sticky=tk.W, padx=8, pady=6)
+        self.color_btn.grid(row=1, column=1, padx=8, pady=6)
 
         ttk.Label(self, text="Width:").grid(
             row=2, column=0, sticky=tk.W, padx=8, pady=6
         )
         self.width_var = tk.IntVar(value=width)
         ttk.Spinbox(self, from_=1, to=30, textvariable=self.width_var, width=10).grid(
-            row=2, column=1, sticky=tk.W, padx=8, pady=6
+            row=2, column=1, padx=8, pady=6
         )
 
         self.fill_var = tk.BooleanVar(value=fill)
@@ -259,18 +260,28 @@ class Motaka:
         style.configure("Sidebar.TButton")
 
     def _build_ui(self):
-        status_frame = ttk.Frame(self.root)
-        status_frame.pack(side=tk.BOTTOM, fill=tk.X, padx=6, pady=3)
+        status_frame = tk.Frame(self.root, bg="#050505")
+        status_frame.pack(side=tk.BOTTOM, fill=tk.X)
         self.status = tk.StringVar(value="Open an image to start")
-        ttk.Label(status_frame, textvariable=self.status, anchor=tk.W).pack(
-            side=tk.LEFT
-        )
+        tk.Label(
+            status_frame,
+            textvariable=self.status,
+            anchor=tk.W,
+            bg="#050505",
+            fg="#e0e0e0",
+        ).pack(side=tk.LEFT, padx=6, pady=3)
         self.zoom_var = tk.StringVar(value="")
-        ttk.Label(status_frame, textvariable=self.zoom_var, anchor=tk.E).pack(
-            side=tk.RIGHT
-        )
+        tk.Label(
+            status_frame,
+            textvariable=self.zoom_var,
+            anchor=tk.E,
+            bg="#050505",
+            fg="#e0e0e0",
+        ).pack(side=tk.RIGHT, padx=6, pady=3)
 
-        sidebar = ttk.Frame(self.root, padding=4)
+        tk.Frame(self.root, bg="#2a2a2a", height=1).pack(side=tk.BOTTOM, fill=tk.X)
+
+        sidebar = tk.Frame(self.root, bg="#050505", padx=4, pady=4)
         sidebar.pack(side=tk.LEFT, fill=tk.Y)
 
         self._add_icon_button(sidebar, "folder-open", "Open", self.open_image, "O")
@@ -308,10 +319,12 @@ class Motaka:
         self._add_icon_button(sidebar, "magnify-minus", "Zoom out", self.zoom_out, "−")
         self._add_icon_button(sidebar, "fit-to-page-outline", "Fit", self.zoom_fit, "□")
 
+        tk.Frame(self.root, bg="#2a2a2a", width=1).pack(side=tk.LEFT, fill=tk.Y)
+
         main = ttk.Frame(self.root)
         main.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=6, pady=6)
 
-        self.canvas = tk.Canvas(main, bg="#1e1e1e", highlightthickness=0)
+        self.canvas = tk.Canvas(main, bg="#0d0d0d", highlightthickness=0)
         self.canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.canvas.bind("<ButtonPress-1>", self.on_mouse_down)
         self.canvas.bind("<B1-Motion>", self.on_mouse_drag)
@@ -326,6 +339,12 @@ class Motaka:
             "<Control-Button-5>", lambda e: self._zoom_at(e.x, e.y, 1 / 1.1)
         )
         self.canvas.bind("<Motion>", self.on_mouse_move)
+
+        try:
+            self.canvas.drop_target_register(DND_FILES)
+            self.canvas.dnd_bind("<<Drop>>", self._on_drop)
+        except Exception:
+            pass
 
         self._build_adjust_panel(main)
 
@@ -572,6 +591,32 @@ class Motaka:
             f"Opened: {path}  ({self.current_image.width}x{self.current_image.height})"
         )
 
+    def _on_drop(self, event):
+        raw = event.data
+        try:
+            paths = self.root.tk.splitlist(raw)
+        except Exception:
+            paths = [raw]
+        for p in paths:
+            p = p.strip("{}")
+            if not p:
+                continue
+            try:
+                img = Image.open(p).convert("RGBA")
+            except Exception:
+                continue
+            self._cancel_modes()
+            self._exit_hand_mode()
+            self._reset_adjust_state()
+            self.current_image = img
+            self.original = img.copy()
+            self.undo_stack.clear()
+            self.user_zoom = 1.0
+            self.pan_x = self.pan_y = 0
+            self.refresh()
+            self.status.set(f"Opened: {p}  ({img.width}x{img.height})")
+            return
+
     def save_image(self):
         if not self.current_image:
             return
@@ -635,8 +680,28 @@ class Motaka:
         self._checker_cache[key] = board
         return board
 
+    def _draw_placeholder(self):
+        cw = max(self.canvas.winfo_width(), 1)
+        ch = max(self.canvas.winfo_height(), 1)
+        self.canvas.delete("all")
+        self.canvas.create_text(
+            cw // 2,
+            ch // 2 - 14,
+            text="Drop an image here",
+            fill="#777777",
+            font=("Segoe UI", 20),
+        )
+        self.canvas.create_text(
+            cw // 2,
+            ch // 2 + 16,
+            text="or click the folder icon to open",
+            fill="#555555",
+            font=("Segoe UI", 11),
+        )
+
     def refresh(self):
         if self.current_image is None:
+            self._draw_placeholder()
             return
         cw = max(self.canvas.winfo_width(), 1)
         ch = max(self.canvas.winfo_height(), 1)
@@ -1112,6 +1177,6 @@ class Motaka:
 
 
 if __name__ == "__main__":
-    root = tk.Tk()
+    root = TkinterDnD.Tk()
     Motaka(root)
     root.mainloop()
