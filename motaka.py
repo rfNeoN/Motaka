@@ -2,6 +2,7 @@ import math
 import ctypes
 import sys
 import os
+from io import BytesIO
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, colorchooser
 
@@ -353,6 +354,195 @@ class WarningDialog(tk.Toplevel):
         self.destroy()
 
 
+class CompressDialog(tk.Toplevel):
+    def __init__(self, parent, app, img):
+        super().__init__(parent)
+        self.withdraw()
+        self.title("Compress Image")
+        self.transient(parent)
+        self.app = app
+        self.img = img
+        self._update_job = None
+        self._max_size = None
+        self._preview_photo = None
+
+        ttk.Label(self, text="Format:").grid(
+            row=0, column=0, sticky=tk.W, padx=12, pady=(12, 4)
+        )
+        self.format_var = tk.StringVar(value="JPEG")
+        cb = ttk.Combobox(
+            self,
+            textvariable=self.format_var,
+            state="readonly",
+            values=("JPEG", "WebP"),
+            width=10,
+        )
+        cb.grid(row=0, column=1, sticky=tk.W, padx=12, pady=(12, 4))
+        cb.bind("<<ComboboxSelected>>", lambda e: self._on_format_change())
+
+        ttk.Label(self, text="Quality:").grid(
+            row=1, column=0, sticky=tk.W, padx=12, pady=4
+        )
+        qframe = ttk.Frame(self)
+        qframe.grid(row=1, column=1, sticky=tk.EW, padx=12, pady=4)
+        self.quality_var = tk.IntVar(value=85)
+        ttk.Scale(
+            qframe,
+            from_=1,
+            to=100,
+            variable=self.quality_var,
+            orient=tk.HORIZONTAL,
+            length=200,
+            command=self._on_quality_change,
+        ).pack(side=tk.LEFT)
+        self.quality_label = ttk.Label(qframe, text="85", width=4)
+        self.quality_label.pack(side=tk.LEFT, padx=(6, 0))
+
+        self.size_var = tk.StringVar(value="")
+        ttk.Label(
+            self, textvariable=self.size_var, justify=tk.LEFT, wraplength=380
+        ).grid(row=2, column=0, columnspan=2, sticky=tk.W, padx=12, pady=(8, 4))
+
+        self.preview_canvas = tk.Canvas(
+            self, width=320, height=240, bg="#1a1a1a", highlightthickness=0
+        )
+        self.preview_canvas.grid(row=3, column=0, columnspan=2, padx=12, pady=6)
+
+        ttk.Label(self, text="Preview (100% center crop)", foreground="#888").grid(
+            row=4, column=0, columnspan=2, pady=(0, 6)
+        )
+
+        btn = ttk.Frame(self)
+        btn.grid(row=5, column=0, columnspan=2, pady=(4, 12))
+        ttk.Button(btn, text="Save As...", command=self._save).pack(
+            side=tk.LEFT, padx=4
+        )
+        ttk.Button(btn, text="Cancel", command=self._cancel).pack(side=tk.LEFT, padx=4)
+
+        self.bind("<Escape>", lambda e: self._cancel())
+
+        self._update_all()
+
+        _finalize_dialog(self, parent)
+
+    def _on_format_change(self):
+        self._max_size = None
+        self._schedule_update()
+
+    def _on_quality_change(self, v):
+        q = int(float(v))
+        self.quality_label.config(text=str(q))
+        self._schedule_update()
+
+    def _schedule_update(self):
+        if self._update_job:
+            self.after_cancel(self._update_job)
+        self._update_job = self.after(100, self._do_update)
+
+    def _do_update(self):
+        self._update_job = None
+        self._update_all()
+
+    def _update_all(self):
+        fmt = self.format_var.get()
+        q = int(self.quality_var.get())
+        try:
+            data = self.app._encode_bytes(self.img, fmt, q)
+        except Exception as e:
+            self.size_var.set(f"Error: {e}")
+            return
+        new_size = len(data)
+        if self._max_size is None:
+            try:
+                self._max_size = len(self.app._encode_bytes(self.img, fmt, 100))
+            except Exception:
+                self._max_size = 0
+        lines = [f"Estimated size: {self._fmt_size(new_size)}"]
+        if self._max_size > 0 and new_size < self._max_size:
+            saved = (1 - new_size / self._max_size) * 100
+            lines.append(
+                f"At quality 100: {self._fmt_size(self._max_size)}  ({saved:.0f}% saved)"
+            )
+        if fmt == "JPEG" and self.app._has_transparency(self.img):
+            lines.append("⚠ JPEG fills transparent areas with white")
+        self.size_var.set("\n".join(lines))
+        self._update_preview(data)
+
+    def _fmt_size(self, n):
+        if n < 1024:
+            return f"{n} B"
+        if n < 1024 * 1024:
+            return f"{n / 1024:.1f} KB"
+        return f"{n / 1024 / 1024:.2f} MB"
+
+    def _update_preview(self, data):
+        try:
+            preview = Image.open(BytesIO(data)).convert("RGBA")
+        except Exception:
+            return
+        cw, ch = 320, 240
+        pw, ph = preview.size
+        if pw > cw or ph > ch:
+            left = max(0, (pw - cw) // 2)
+            top = max(0, (ph - ch) // 2)
+            right = min(pw, left + cw)
+            bottom = min(ph, top + ch)
+            preview = preview.crop((left, top, right, bottom))
+        bg = Image.new("RGB", (cw, ch), (26, 26, 26))
+        x = (cw - preview.width) // 2
+        y = (ch - preview.height) // 2
+        if preview.mode == "RGBA":
+            bg.paste(preview, (x, y), preview)
+        else:
+            bg.paste(preview, (x, y))
+        self._preview_photo = ImageTk.PhotoImage(bg)
+        self.preview_canvas.delete("all")
+        self.preview_canvas.create_image(0, 0, anchor=tk.NW, image=self._preview_photo)
+
+    def _save(self):
+        fmt = self.format_var.get()
+        q = int(self.quality_var.get())
+        ext_map = {"JPEG": ".jpg", "WebP": ".webp"}
+        ext = ext_map.get(fmt, ".jpg")
+        filetypes_map = {
+            "JPEG": [("JPEG", "*.jpg *.jpeg"), ("All files", "*.*")],
+            "WebP": [("WebP", "*.webp"), ("All files", "*.*")],
+        }
+        path = filedialog.asksaveasfilename(
+            parent=self,
+            defaultextension=ext,
+            filetypes=filetypes_map.get(fmt, [("All files", "*.*")]),
+        )
+        if not path:
+            return
+        img = self.app.current_image
+        if fmt == "JPEG" and self.app._has_transparency(img):
+            dlg = WarningDialog(
+                self,
+                "Transparency Warning",
+                "JPEG does not support transparency.\n"
+                "Transparent areas will be filled with white.\n\n"
+                "For transparency, use WebP instead.",
+                confirm_text="Save anyway",
+            )
+            if dlg.result is None:
+                return
+        try:
+            if fmt == "JPEG":
+                self.app._flatten_rgb(img).save(path, quality=q)
+            elif fmt == "WebP":
+                img.save(path, quality=q)
+        except Exception as e:
+            messagebox.showerror("Save Failed", str(e), parent=self)
+            return
+        self.app._dirty = False
+        self.app.status.set(f"Saved (compressed): {path}")
+        self.destroy()
+
+    def _cancel(self):
+        self.destroy()
+
+
 class Motaka:
     def __init__(self, root):
         self.root = root
@@ -470,6 +660,9 @@ class Motaka:
 
         self._add_icon_button(sidebar, "folder-open", "Open", self.open_image, "O")
         self._add_icon_button(sidebar, "content-save", "Save", self.save_image, "S")
+        self._add_icon_button(
+            sidebar, "folder-zip", "Compress", self.start_compress, "⇩"
+        )
         ttk.Separator(sidebar, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=4)
         self._add_icon_button(sidebar, "undo", "Undo", self.undo, "U")
         self._add_icon_button(sidebar, "redo", "Redo", self.redo, "↷")
@@ -859,6 +1052,29 @@ class Motaka:
             base.paste(img, mask=img.split()[3])
             return base
         return img.convert("RGB")
+
+    def _encode_bytes(self, img, fmt, quality=95):
+        buf = BytesIO()
+        if fmt == "JPEG":
+            self._flatten_rgb(img).save(buf, format="JPEG", quality=quality)
+        elif fmt == "WebP":
+            img.save(buf, format="WebP", quality=quality)
+        elif fmt == "PNG":
+            img.save(buf, format="PNG", optimize=True, compress_level=9)
+        elif fmt == "BMP":
+            self._flatten_rgb(img).save(buf, format="BMP")
+        elif fmt == "GIF":
+            self._flatten_rgb(img).convert("P", palette=Image.ADAPTIVE).save(
+                buf, format="GIF"
+            )
+        elif fmt == "TIFF":
+            img.save(buf, format="TIFF", compression="tiff_lzw")
+        return buf.getvalue()
+
+    def start_compress(self):
+        if self.current_image is None:
+            return
+        CompressDialog(self.root, self, self.current_image)
 
     def save_image(self):
         if not self.current_image:
