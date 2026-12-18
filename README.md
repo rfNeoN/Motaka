@@ -12,23 +12,29 @@ why Motaka ? its just a formal version of pillow in persian
 
 - Open images PNG, JPEG, BMP, GIF, WEBP
 - Save as PNG, JPEG, BMP, GIF, WEBP, TIFF
-- Drag and drop images onto the canvas.
-- Filters: Grayscale, Blur, Sharpen, Sepia, Invert, Brightness ±, Contrast ±
-- Adjustments panel: Brightness, Contrast, Saturation, Sharpness (live preview)
+- Drag and drop images onto the canvas
+- Filters: Grayscale, Sepia, Invert, Blur (live preview)
+- Adjustments: Brightness, Contrast, Saturation, Sharpness (live preview)
 - Crop, rotate, resize
 - Add text (custom size and color)
 - Draw shapes: rectangle, ellipse, line, arrow
-- Zoom (Ctrl + wheel, +/− buttons, Fit) and pan (hand tool, or H key)
-- Undo and reset to original
-- Transparency checkerboard for images with alpha
+- Zoom (Ctrl + wheel, +/−, Fit) and pan (hand tool, H key)
+- Undo / Redo (Ctrl+Z / Ctrl+Y), Reset
+- Compress dialog (JPEG/WebP, quality slider, size estimate, preview)
+- Unsaved-changes prompt on close / open / drop
+- Transparency warning when saving
+- Transparency checkerboard
 
-## Build a single .exe from source
+## Build from source
 
 ```bash
-pyinstaller --onefile --windowed --name Motaka --icon=motaka.ico --add-data "motaka.ico;." --splash splash.png --collect-all tkinterdnd2 --collect-all sv_ttk --hidden-import sv_ttk --hidden-import PIL._tkinter_finder --hidden-import pywinstyles motaka.py
+pip install pillow sv-ttk "tkinter-icons[material]" tkinterdnd2 pywinstyles pyinstaller
+pyinstaller Motaka.spec --noconfirm
 ```
 
 Output: `dist/Motaka.exe`
+
+The `Motaka.spec` file contains all the build configuration — icon, splash screen, dependencies, and excludes. No extra flags needed.
 
 ## Dependencies
 
