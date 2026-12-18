@@ -995,21 +995,28 @@ class Motaka:
         )
         if not path:
             return
+        try:
+            new_img = Image.open(path).convert("RGBA")
+        except Exception as e:
+            messagebox.showerror(
+                "Open Failed", f"Could not open {path}:\n{e}", parent=self.root
+            )
+            return
+        if not self._confirm_before_replacing():
+            return
         self._cancel_modes()
         self._exit_hand_mode()
         self._reset_adjust_state()
         self._reset_filter_state()
-        self.current_image = Image.open(path).convert("RGBA")
-        self.original = self.current_image.copy()
+        self.current_image = new_img
+        self.original = new_img.copy()
         self.undo_stack.clear()
         self.redo_stack.clear()
         self._dirty = False
         self.user_zoom = 1.0
         self.pan_x = self.pan_y = 0
         self.refresh()
-        self.status.set(
-            f"Opened: {path}  ({self.current_image.width}x{self.current_image.height})"
-        )
+        self.status.set(f"Opened: {path}  ({new_img.width}x{new_img.height})")
 
     def _on_drop(self, event):
         raw = event.data
@@ -1017,28 +1024,35 @@ class Motaka:
             paths = self.root.tk.splitlist(raw)
         except Exception:
             paths = [raw]
+        new_img = None
+        new_path = None
         for p in paths:
             p = p.strip("{}")
             if not p:
                 continue
             try:
-                img = Image.open(p).convert("RGBA")
+                new_img = Image.open(p).convert("RGBA")
+                new_path = p
+                break
             except Exception:
                 continue
-            self._cancel_modes()
-            self._exit_hand_mode()
-            self._reset_adjust_state()
-            self._reset_filter_state()
-            self.current_image = img
-            self.original = img.copy()
-            self.undo_stack.clear()
-            self.redo_stack.clear()
-            self._dirty = False
-            self.user_zoom = 1.0
-            self.pan_x = self.pan_y = 0
-            self.refresh()
-            self.status.set(f"Opened: {p}  ({img.width}x{img.height})")
+        if new_img is None:
             return
+        if not self._confirm_before_replacing():
+            return
+        self._cancel_modes()
+        self._exit_hand_mode()
+        self._reset_adjust_state()
+        self._reset_filter_state()
+        self.current_image = new_img
+        self.original = new_img.copy()
+        self.undo_stack.clear()
+        self.redo_stack.clear()
+        self._dirty = False
+        self.user_zoom = 1.0
+        self.pan_x = self.pan_y = 0
+        self.refresh()
+        self.status.set(f"Opened: {new_path}  ({new_img.width}x{new_img.height})")
 
     def _has_transparency(self, img):
         if img.mode != "RGBA":
@@ -1075,6 +1089,21 @@ class Motaka:
         if self.current_image is None:
             return
         CompressDialog(self.root, self, self.current_image)
+
+    def _confirm_before_replacing(self):
+        if not (self._dirty and self.current_image is not None):
+            return True
+        dlg = ConfirmDialog(
+            self.root,
+            "Unsaved Changes",
+            "The current image has unsaved changes.\n\n"
+            "Do you want to save before opening a new image?",
+        )
+        if dlg.result is None:
+            return False
+        if dlg.result:
+            return self.save_image()
+        return True
 
     def save_image(self):
         if not self.current_image:
