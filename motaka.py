@@ -325,6 +325,34 @@ class NumberDialog(tk.Toplevel):
         self.destroy()
 
 
+class WarningDialog(tk.Toplevel):
+    def __init__(self, parent, title="Warning", message="", confirm_text="Continue"):
+        super().__init__(parent)
+        self.withdraw()
+        self.title(title)
+        self.transient(parent)
+        self.result = None
+
+        ttk.Label(self, text=message, justify=tk.LEFT).pack(padx=20, pady=(16, 12))
+
+        btn = ttk.Frame(self)
+        btn.pack(pady=(0, 14))
+        ttk.Button(btn, text=confirm_text, command=lambda: self._choose(True)).pack(
+            side=tk.LEFT, padx=4
+        )
+        ttk.Button(btn, text="Cancel", command=lambda: self._choose(None)).pack(
+            side=tk.LEFT, padx=4
+        )
+
+        self.bind("<Escape>", lambda e: self._choose(None))
+
+        _finalize_dialog(self, parent)
+
+    def _choose(self, value):
+        self.result = value
+        self.destroy()
+
+
 class Motaka:
     def __init__(self, root):
         self.root = root
@@ -819,19 +847,85 @@ class Motaka:
             self.status.set(f"Opened: {p}  ({img.width}x{img.height})")
             return
 
+    def _has_transparency(self, img):
+        if img.mode != "RGBA":
+            return False
+        amin, _ = img.getchannel("A").getextrema()
+        return amin < 255
+
+    def _flatten_rgb(self, img, bg=(255, 255, 255)):
+        if img.mode == "RGBA":
+            base = Image.new("RGB", img.size, bg)
+            base.paste(img, mask=img.split()[3])
+            return base
+        return img.convert("RGB")
+
     def save_image(self):
         if not self.current_image:
             return False
         path = filedialog.asksaveasfilename(
             defaultextension=".png",
-            filetypes=[("PNG", "*.png"), ("JPEG", "*.jpg"), ("All files", "*.*")],
+            filetypes=[
+                ("PNG", "*.png"),
+                ("JPEG", "*.jpg *.jpeg"),
+                ("WebP", "*.webp"),
+                ("BMP", "*.bmp"),
+                ("GIF", "*.gif"),
+                ("TIFF", "*.tif *.tiff"),
+                ("All files", "*.*"),
+            ],
         )
         if not path:
             return False
         img = self.current_image
-        if path.lower().endswith((".jpg", ".jpeg")):
-            img = img.convert("RGB")
-        img.save(path)
+        low = path.lower()
+
+        if self._has_transparency(img):
+            warning = None
+            if low.endswith((".jpg", ".jpeg")):
+                warning = (
+                    "JPEG does not support transparency.\n"
+                    "Transparent areas will be filled with white.\n\n"
+                    "For transparency, use PNG or WebP instead."
+                )
+            elif low.endswith(".bmp"):
+                warning = (
+                    "BMP does not support transparency.\n"
+                    "Transparent areas will be filled with white.\n\n"
+                    "For transparency, use PNG or WebP instead."
+                )
+            elif low.endswith(".gif"):
+                warning = (
+                    "GIF supports only 1-bit transparency.\n"
+                    "Soft edges around transparent areas will be lost.\n\n"
+                    "For full transparency, use PNG or WebP instead."
+                )
+            if warning:
+                dlg = WarningDialog(
+                    self.root,
+                    "Transparency Warning",
+                    warning,
+                    confirm_text="Save anyway",
+                )
+                if dlg.result is None:
+                    return False
+
+        try:
+            if low.endswith((".jpg", ".jpeg")):
+                self._flatten_rgb(img).save(path, quality=95)
+            elif low.endswith(".webp"):
+                img.save(path, quality=90)
+            elif low.endswith(".bmp"):
+                self._flatten_rgb(img).save(path)
+            elif low.endswith(".gif"):
+                self._flatten_rgb(img).convert("P", palette=Image.ADAPTIVE).save(path)
+            elif low.endswith((".tif", ".tiff")):
+                img.save(path, compression="tiff_lzw")
+            else:
+                img.save(path)
+        except Exception as e:
+            messagebox.showerror("Save Failed", str(e), parent=self.root)
+            return False
         self._dirty = False
         self.status.set(f"Saved: {path}")
         return True
