@@ -213,6 +213,43 @@ class ShapeDialog(tk.Toplevel):
         self.destroy()
 
 
+class ConfirmDialog(tk.Toplevel):
+    def __init__(self, parent, title="Unsaved Changes", message=""):
+        super().__init__(parent)
+        self.title(title)
+        self.transient(parent)
+        self.grab_set()
+        self.result = None
+
+        ttk.Label(self, text=message, justify=tk.LEFT).pack(padx=20, pady=(16, 12))
+
+        btn = ttk.Frame(self)
+        btn.pack(pady=(0, 14))
+        ttk.Button(btn, text="Save", command=lambda: self._choose(True)).pack(
+            side=tk.LEFT, padx=4
+        )
+        ttk.Button(btn, text="Don't Save", command=lambda: self._choose(False)).pack(
+            side=tk.LEFT, padx=4
+        )
+        ttk.Button(btn, text="Cancel", command=lambda: self._choose(None)).pack(
+            side=tk.LEFT, padx=4
+        )
+
+        self.bind("<Return>", lambda e: self._choose(True))
+        self.bind("<Escape>", lambda e: self._choose(None))
+
+        self.update_idletasks()
+        px, py = parent.winfo_rootx(), parent.winfo_rooty()
+        pw, ph = parent.winfo_width(), parent.winfo_height()
+        w, h = self.winfo_width(), self.winfo_height()
+        self.geometry(f"+{px + (pw - w) // 2}+{py + (ph - h) // 2}")
+        self.wait_window(self)
+
+    def _choose(self, value):
+        self.result = value
+        self.destroy()
+
+
 class Motaka:
     def __init__(self, root):
         self.root = root
@@ -266,10 +303,13 @@ class Motaka:
         self.adjust_frame = None
         self.adjust_visible = False
         self._checker_cache = {}
+        self._dirty = False
+        self._adjust_pre_dirty = False
 
         self._configure_styles()
         self._build_ui()
         self._bind_shortcuts()
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _set_window_icon(self):
         if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
@@ -536,6 +576,20 @@ class Motaka:
         self.root.bind("<KeyPress-h>", self._on_h_key)
         self.root.bind("<KeyPress-H>", self._on_h_key)
 
+    def _on_close(self):
+        if self._dirty and self.current_image is not None:
+            dlg = ConfirmDialog(
+                self.root,
+                "Unsaved Changes",
+                "The current image has unsaved changes.\n\nDo you want to save before closing?",
+            )
+            if dlg.result is None:
+                return
+            if dlg.result:
+                if not self.save_image():
+                    return
+        self.root.destroy()
+
     def _on_h_key(self, event):
         if isinstance(event.widget, (tk.Entry, ttk.Entry, tk.Text, ttk.Combobox)):
             return
@@ -633,6 +687,7 @@ class Motaka:
         self.original = self.current_image.copy()
         self.undo_stack.clear()
         self.redo_stack.clear()
+        self._dirty = False
         self.user_zoom = 1.0
         self.pan_x = self.pan_y = 0
         self.refresh()
@@ -661,6 +716,7 @@ class Motaka:
             self.original = img.copy()
             self.undo_stack.clear()
             self.redo_stack.clear()
+            self._dirty = False
             self.user_zoom = 1.0
             self.pan_x = self.pan_y = 0
             self.refresh()
@@ -669,24 +725,27 @@ class Motaka:
 
     def save_image(self):
         if not self.current_image:
-            return
+            return False
         path = filedialog.asksaveasfilename(
             defaultextension=".png",
             filetypes=[("PNG", "*.png"), ("JPEG", "*.jpg"), ("All files", "*.*")],
         )
         if not path:
-            return
+            return False
         img = self.current_image
         if path.lower().endswith((".jpg", ".jpeg")):
             img = img.convert("RGB")
         img.save(path)
+        self._dirty = False
         self.status.set(f"Saved: {path}")
+        return True
 
     def push_undo(self):
         self.undo_stack.append(self.current_image.copy())
         if len(self.undo_stack) > 25:
             self.undo_stack.pop(0)
         self.redo_stack.clear()
+        self._dirty = True
 
     def undo(self):
         if self.adjusting:
@@ -698,6 +757,7 @@ class Motaka:
         if len(self.redo_stack) > 25:
             self.redo_stack.pop(0)
         self.current_image = self.undo_stack.pop()
+        self._dirty = True
         self.refresh()
         self.status.set("Undo")
 
@@ -711,6 +771,7 @@ class Motaka:
         if len(self.undo_stack) > 25:
             self.undo_stack.pop(0)
         self.current_image = self.redo_stack.pop()
+        self._dirty = True
         self.refresh()
         self.status.set("Redo")
 
@@ -932,10 +993,9 @@ class Motaka:
         if not self.adjusting:
             self.adjust_base = self.current_image.copy()
             self.adjusting = True
+            self._adjust_pre_dirty = self._dirty
+            self._dirty = True
         self.adjust_labels[name].config(text=f"{name}: {value:.2f}")
-        if self._adjust_job:
-            self.root.after_cancel(self._adjust_job)
-        self._adjust_job = self.root.after(30, self._update_adjust_preview)
 
     def _update_adjust_preview(self):
         self._adjust_job = None
@@ -978,6 +1038,7 @@ class Motaka:
         if not self.adjusting:
             return
         self.current_image = self.adjust_base
+        self._dirty = self._adjust_pre_dirty
         self._reset_adjust_state()
         self.refresh()
         self.status.set("Adjustments cancelled")
