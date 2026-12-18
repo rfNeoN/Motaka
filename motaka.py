@@ -225,6 +225,7 @@ class Motaka:
         self.current_image = None
         self.original = None
         self.undo_stack = []
+        self.redo_stack = []
         self.photo = None
         self.image_item_id = None
 
@@ -332,6 +333,7 @@ class Motaka:
         self._add_icon_button(sidebar, "content-save", "Save", self.save_image, "S")
         ttk.Separator(sidebar, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=4)
         self._add_icon_button(sidebar, "undo", "Undo", self.undo, "U")
+        self._add_icon_button(sidebar, "redo", "Redo", self.redo, "↷")
         self._add_icon_button(sidebar, "restore", "Reset", self.reset, "R")
         ttk.Separator(sidebar, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=4)
         self.filter_btn = self._add_icon_button(
@@ -529,6 +531,8 @@ class Motaka:
         self.root.bind("<Control-o>", lambda e: self.open_image())
         self.root.bind("<Control-s>", lambda e: self.save_image())
         self.root.bind("<Control-z>", lambda e: self.undo())
+        self.root.bind("<Control-y>", lambda e: self.redo())
+        self.root.bind("<Control-Shift-Z>", lambda e: self.redo())
         self.root.bind("<KeyPress-h>", self._on_h_key)
         self.root.bind("<KeyPress-H>", self._on_h_key)
 
@@ -628,6 +632,7 @@ class Motaka:
         self.current_image = Image.open(path).convert("RGBA")
         self.original = self.current_image.copy()
         self.undo_stack.clear()
+        self.redo_stack.clear()
         self.user_zoom = 1.0
         self.pan_x = self.pan_y = 0
         self.refresh()
@@ -655,6 +660,7 @@ class Motaka:
             self.current_image = img
             self.original = img.copy()
             self.undo_stack.clear()
+            self.redo_stack.clear()
             self.user_zoom = 1.0
             self.pan_x = self.pan_y = 0
             self.refresh()
@@ -680,6 +686,7 @@ class Motaka:
         self.undo_stack.append(self.current_image.copy())
         if len(self.undo_stack) > 25:
             self.undo_stack.pop(0)
+        self.redo_stack.clear()
 
     def undo(self):
         if self.adjusting:
@@ -687,9 +694,25 @@ class Motaka:
         if not self.undo_stack:
             self.status.set("Nothing to undo")
             return
+        self.redo_stack.append(self.current_image.copy())
+        if len(self.redo_stack) > 25:
+            self.redo_stack.pop(0)
         self.current_image = self.undo_stack.pop()
         self.refresh()
         self.status.set("Undo")
+
+    def redo(self):
+        if self.adjusting:
+            self.cancel_adjustments()
+        if not self.redo_stack:
+            self.status.set("Nothing to redo")
+            return
+        self.undo_stack.append(self.current_image.copy())
+        if len(self.undo_stack) > 25:
+            self.undo_stack.pop(0)
+        self.current_image = self.redo_stack.pop()
+        self.refresh()
+        self.status.set("Redo")
 
     def reset(self):
         if self.original is None:
@@ -947,6 +970,7 @@ class Motaka:
         self.undo_stack.append(self.adjust_base)
         if len(self.undo_stack) > 25:
             self.undo_stack.pop(0)
+        self.redo_stack.clear()
         self._reset_adjust_state()
         self.status.set("Adjustments applied")
 
