@@ -370,6 +370,16 @@ class Motaka:
         self.adjust_labels = {}
         self._adjust_job = None
 
+        self.filter_base = None
+        self.filtering = False
+        self.filter_vars = {}
+        self.filter_slider_vars = {}
+        self.filter_labels = {}
+        self._filter_job = None
+        self._filter_pre_dirty = False
+        self.filter_frame = None
+        self.filter_visible = False
+
         self._icons = {}
         self.tool_buttons = {}
         self.filter_btn = None
@@ -438,7 +448,7 @@ class Motaka:
         self._add_icon_button(sidebar, "restore", "Reset", self.reset, "R")
         ttk.Separator(sidebar, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=4)
         self.filter_btn = self._add_icon_button(
-            sidebar, "filter", "Filters", self.show_filter_menu, "F"
+            sidebar, "filter", "Filters", self.toggle_filter_panel, "F"
         )
         self.adjust_btn = self._add_icon_button(
             sidebar, "tune", "Adjustments", self.toggle_adjust_panel, "A"
@@ -494,6 +504,7 @@ class Motaka:
             pass
 
         self._build_adjust_panel(main)
+        self._build_filter_panel(main)
 
     def _icon(self, name, size=18, color="#d4d4d4"):
         key = (name, size, color)
@@ -617,6 +628,46 @@ class Motaka:
             side=tk.LEFT, padx=2
         )
 
+    def _build_filter_panel(self, parent):
+        frame = ttk.LabelFrame(parent, text="Filters", padding=8)
+        self.filter_frame = frame
+        self.filter_visible = False
+
+        for name in ("Grayscale", "Sepia", "Invert"):
+            var = tk.BooleanVar(value=False)
+            ttk.Checkbutton(
+                frame,
+                text=name,
+                variable=var,
+                command=lambda n=name: self._on_filter_change(n),
+            ).pack(anchor=tk.W, pady=2)
+            self.filter_vars[name] = var
+
+        lbl = ttk.Label(frame, text="Blur: 0.0", anchor=tk.W)
+        lbl.pack(fill=tk.X, pady=(8, 0))
+        self.filter_labels["Blur"] = lbl
+
+        blur_var = tk.DoubleVar(value=0.0)
+        ttk.Scale(
+            frame,
+            from_=0.0,
+            to=10.0,
+            variable=blur_var,
+            orient=tk.HORIZONTAL,
+            length=180,
+            command=lambda v: self._on_filter_change("Blur"),
+        ).pack(fill=tk.X, pady=(0, 6))
+        self.filter_slider_vars["Blur"] = blur_var
+
+        btns = ttk.Frame(frame)
+        btns.pack(fill=tk.X, pady=(4, 0))
+        ttk.Button(btns, text="Apply", command=self.apply_filters).pack(
+            side=tk.LEFT, padx=2
+        )
+        ttk.Button(btns, text="Cancel", command=self.cancel_filters).pack(
+            side=tk.LEFT, padx=2
+        )
+
     def toggle_adjust_panel(self):
         self.adjust_visible = not self.adjust_visible
         if self.adjust_visible:
@@ -627,6 +678,17 @@ class Motaka:
             self.adjust_frame.pack_forget()
             if self.adjust_btn is not None:
                 self.adjust_btn.configure(style="Sidebar.TButton")
+
+    def toggle_filter_panel(self):
+        self.filter_visible = not self.filter_visible
+        if self.filter_visible:
+            self.filter_frame.pack(side=tk.RIGHT, fill=tk.Y, padx=(6, 0))
+            if self.filter_btn is not None:
+                self.filter_btn.configure(style="Accent.TButton")
+        else:
+            self.filter_frame.pack_forget()
+            if self.filter_btn is not None:
+                self.filter_btn.configure(style="Sidebar.TButton")
 
     def _bind_shortcuts(self):
         self.root.bind("<Control-o>", lambda e: self.open_image())
@@ -703,35 +765,6 @@ class Motaka:
             self._set_active_tool("hand")
             self.status.set("Hand tool: drag to pan the image")
 
-    def show_filter_menu(self):
-        if self.current_image is None:
-            return
-        menu = tk.Menu(
-            self.root,
-            tearoff=0,
-            bg="#2b2b2b",
-            fg="#e6e6e6",
-            activebackground="#3a6ea5",
-            activeforeground="white",
-            bd=0,
-            relief=tk.FLAT,
-        )
-        for name in (
-            "Grayscale",
-            "Blur",
-            "Sharpen",
-            "Sepia",
-            "Invert",
-            "Brightness+",
-            "Brightness-",
-            "Contrast+",
-            "Contrast-",
-        ):
-            menu.add_command(label=name, command=lambda n=name: self.apply_filter(n))
-        x = self.filter_btn.winfo_rootx() + self.filter_btn.winfo_width()
-        y = self.filter_btn.winfo_rooty()
-        menu.tk_popup(x, y)
-
     def open_image(self):
         path = filedialog.askopenfilename(
             filetypes=[
@@ -744,6 +777,7 @@ class Motaka:
         self._cancel_modes()
         self._exit_hand_mode()
         self._reset_adjust_state()
+        self._reset_filter_state()
         self.current_image = Image.open(path).convert("RGBA")
         self.original = self.current_image.copy()
         self.undo_stack.clear()
@@ -773,6 +807,7 @@ class Motaka:
             self._cancel_modes()
             self._exit_hand_mode()
             self._reset_adjust_state()
+            self._reset_filter_state()
             self.current_image = img
             self.original = img.copy()
             self.undo_stack.clear()
@@ -811,6 +846,8 @@ class Motaka:
     def undo(self):
         if self.adjusting:
             self.cancel_adjustments()
+        if self.filtering:
+            self.cancel_filters()
         if not self.undo_stack:
             self.status.set("Nothing to undo")
             return
@@ -825,6 +862,8 @@ class Motaka:
     def redo(self):
         if self.adjusting:
             self.cancel_adjustments()
+        if self.filtering:
+            self.cancel_filters()
         if not self.redo_stack:
             self.status.set("Nothing to redo")
             return
@@ -842,6 +881,9 @@ class Motaka:
         if self.adjusting:
             self.current_image = self.adjust_base
             self._reset_adjust_state()
+        if self.filtering:
+            self.current_image = self.filter_base
+            self._reset_filter_state()
         self.push_undo()
         self.current_image = self.original.copy()
         self.pan_x = self.pan_y = 0
@@ -1000,56 +1042,10 @@ class Motaka:
         else:
             self.zoom_var.set(f"Zoom: {int(self.scale * 100)}%")
 
-    def apply_filter(self, name):
-        if self.current_image is None or not name:
-            return
-        self._cancel_modes()
-        self._commit_pending_adjustments()
-        self.push_undo()
-        img = self.current_image
-
-        if name == "Grayscale":
-            alpha = img.split()[3] if img.mode == "RGBA" else None
-            out = img.convert("L").convert("RGBA")
-            if alpha:
-                out.putalpha(alpha)
-            img = out
-        elif name == "Blur":
-            img = img.filter(ImageFilter.BLUR)
-        elif name == "Sharpen":
-            img = img.filter(ImageFilter.SHARPEN)
-        elif name == "Sepia":
-            alpha = img.split()[3] if img.mode == "RGBA" else None
-            gray = img.convert("L")
-            out = ImageOps.colorize(
-                gray, black="#382814", white="#f0e6d2", mid="#b8916b"
-            )
-            if alpha:
-                out.putalpha(alpha)
-            img = out if out.mode == "RGBA" else out.convert("RGBA")
-        elif name == "Invert":
-            if img.mode == "RGBA":
-                r, g, b, a = img.split()
-                r, g, b = (c.point(lambda p: 255 - p) for c in (r, g, b))
-                img = Image.merge("RGBA", (r, g, b, a))
-            else:
-                img = Image.eval(img, lambda p: 255 - p).convert("RGBA")
-        elif name == "Brightness+":
-            img = _enhance(img, "Brightness", 1.2)
-        elif name == "Brightness-":
-            img = _enhance(img, "Brightness", 0.8)
-        elif name == "Contrast+":
-            img = _enhance(img, "Contrast", 1.2)
-        elif name == "Contrast-":
-            img = _enhance(img, "Contrast", 0.8)
-
-        self.current_image = img
-        self.refresh()
-        self.status.set(f"Applied filter: {name}")
-
     def _on_adjust_change(self, name, value):
         if self.current_image is None:
             return
+        self._commit_pending_filters()
         value = float(value)
         if not self.adjusting:
             self.adjust_base = self.current_image.copy()
@@ -1057,6 +1053,9 @@ class Motaka:
             self._adjust_pre_dirty = self._dirty
             self._dirty = True
         self.adjust_labels[name].config(text=f"{name}: {value:.2f}")
+        if self._adjust_job:
+            self.root.after_cancel(self._adjust_job)
+        self._adjust_job = self.root.after(30, self._update_adjust_preview)
 
     def _update_adjust_preview(self):
         self._adjust_job = None
@@ -1108,6 +1107,104 @@ class Motaka:
         if self.adjusting and self.adjust_base is not None:
             self.apply_adjustments()
 
+    def _on_filter_change(self, name):
+        if self.current_image is None:
+            return
+        self._commit_pending_adjustments()
+        if not self.filtering:
+            self.filter_base = self.current_image.copy()
+            self.filtering = True
+            self._filter_pre_dirty = self._dirty
+            self._dirty = True
+        if name == "Blur":
+            v = self.filter_slider_vars["Blur"].get()
+            self.filter_labels["Blur"].config(text=f"Blur: {v:.1f}")
+        if self._filter_job:
+            self.root.after_cancel(self._filter_job)
+        self._filter_job = self.root.after(30, self._update_filter_preview)
+
+    def _update_filter_preview(self):
+        self._filter_job = None
+        if not self.filtering or self.filter_base is None:
+            return
+        img = self.filter_base
+
+        if self.filter_vars["Grayscale"].get():
+            alpha = img.split()[3] if img.mode == "RGBA" else None
+            out = img.convert("L").convert("RGBA")
+            if alpha:
+                out.putalpha(alpha)
+            img = out
+
+        if self.filter_vars["Sepia"].get():
+            alpha = img.split()[3] if img.mode == "RGBA" else None
+            gray = img.convert("L")
+            out = ImageOps.colorize(
+                gray, black="#382814", white="#f0e6d2", mid="#b8916b"
+            )
+            if alpha:
+                out.putalpha(alpha)
+            img = out if out.mode == "RGBA" else out.convert("RGBA")
+
+        if self.filter_vars["Invert"].get():
+            if img.mode == "RGBA":
+                r, g, b, a = img.split()
+                r, g, b = (c.point(lambda p: 255 - p) for c in (r, g, b))
+                img = Image.merge("RGBA", (r, g, b, a))
+            else:
+                img = Image.eval(img, lambda p: 255 - p).convert("RGBA")
+
+        radius = self.filter_slider_vars["Blur"].get()
+        if radius > 0.1:
+            img = img.filter(ImageFilter.GaussianBlur(radius=radius))
+
+        self.current_image = img
+        self.refresh()
+
+    def _reset_filter_state(self):
+        if self._filter_job:
+            self.root.after_cancel(self._filter_job)
+            self._filter_job = None
+        self.filtering = False
+        self.filter_base = None
+        for name, var in self.filter_vars.items():
+            var.set(False)
+        for name, var in self.filter_slider_vars.items():
+            var.set(0.0)
+        for name, lbl in self.filter_labels.items():
+            lbl.config(text=f"{name}: 0.0")
+
+    def apply_filters(self):
+        if not self.filtering:
+            return
+        if self._filter_job:
+            self.root.after_cancel(self._filter_job)
+            self._filter_job = None
+        self._update_filter_preview()
+        self.undo_stack.append(self.filter_base)
+        if len(self.undo_stack) > 25:
+            self.undo_stack.pop(0)
+        self.redo_stack.clear()
+        self._reset_filter_state()
+        self.status.set("Filters applied")
+
+    def cancel_filters(self):
+        if not self.filtering:
+            return
+        self.current_image = self.filter_base
+        self._dirty = self._filter_pre_dirty
+        self._reset_filter_state()
+        self.refresh()
+        self.status.set("Filters cancelled")
+
+    def _commit_pending_filters(self):
+        if self.filtering and self.filter_base is not None:
+            self.apply_filters()
+
+    def _commit_pending_edits(self):
+        self._commit_pending_adjustments()
+        self._commit_pending_filters()
+
     def start_crop(self):
         if self.current_image is None:
             return
@@ -1139,7 +1236,7 @@ class Motaka:
             return
         angle = dlg.result
         self._cancel_modes()
-        self._commit_pending_adjustments()
+        self._commit_pending_edits()
         self.push_undo()
         self.current_image = self.current_image.rotate(-angle, expand=True)
         self.pan_x = self.pan_y = 0
@@ -1163,7 +1260,7 @@ class Motaka:
         new_w = int(dlg.result)
         new_h = max(1, int(h * new_w / w))
         self._cancel_modes()
-        self._commit_pending_adjustments()
+        self._commit_pending_edits()
         self.push_undo()
         self.current_image = self.current_image.resize((new_w, new_h), Image.LANCZOS)
         self.pan_x = self.pan_y = 0
@@ -1203,7 +1300,7 @@ class Motaka:
             return ImageFont.load_default()
 
     def place_text(self, ix, iy):
-        self._commit_pending_adjustments()
+        self._commit_pending_edits()
         self.push_undo()
         draw = ImageDraw.Draw(self.current_image)
         font = self._load_font(self.pending_font_size)
@@ -1341,7 +1438,7 @@ class Motaka:
                 self.refresh()
                 return
 
-            self._commit_pending_adjustments()
+            self._commit_pending_edits()
             self.push_undo()
             self.current_image = self.current_image.crop((ix0, iy0, ix1, iy1))
             self.pan_x = self.pan_y = 0
@@ -1366,7 +1463,7 @@ class Motaka:
                 self.refresh()
                 return
 
-            self._commit_pending_adjustments()
+            self._commit_pending_edits()
             self.push_undo()
             self._draw_shape(ix0, iy0, ix1, iy1)
             self.refresh()
