@@ -10,8 +10,9 @@ why Motaka ? its just a formal version of pillow in persian
 
 ## Features
 
-- Open / save images (PNG, JPEG, BMP, GIF, WEBP)
-- Drag and drop images onto the canvas
+- Open images PNG, JPEG, BMP, GIF, WEBP
+- Save as PNG, JPEG, BMP, GIF, WEBP, TIFF
+- Drag and drop images onto the canvas.
 - Filters: Grayscale, Blur, Sharpen, Sepia, Invert, Brightness ±, Contrast ±
 - Adjustments panel: Brightness, Contrast, Saturation, Sharpness (live preview)
 - Crop, rotate, resize
@@ -39,6 +40,11 @@ Output: `dist/Motaka.exe`
 | `tkinterdnd2` | Drag and drop support |
 | `pywinstyles` | Dark window title bar (Windows only) |
 
+**Build only:**
+
+| Package | Purpose |
+|---|---|
+| `pyinstaller` | Packages the app into a standalone executable |
 
 ```bash
 pip install pillow sv-ttk "tkinter-icons[material]" tkinterdnd2
