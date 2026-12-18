@@ -3,7 +3,7 @@ import ctypes
 import sys
 import os
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox, simpledialog, colorchooser
+from tkinter import ttk, filedialog, messagebox, colorchooser
 
 import sv_ttk
 from tkinter_icons import MaterialIcon
@@ -45,19 +45,48 @@ def _enhance_rgb(img, kind, factor):
     return img
 
 
+def _apply_dark_title_bar(win):
+    if pywinstyles is None:
+        return
+    try:
+        version = sys.getwindowsversion()
+        if version.major == 10 and version.build >= 22000:
+            pywinstyles.change_header_color(win, "#0d0d0d")
+            pywinstyles.change_title_color(win, "#e0e0e0")
+            pywinstyles.change_border_color(win, "#2a2a2a")
+        elif version.major == 10:
+            pywinstyles.apply_style(win, "dark")
+            win.wm_attributes("-alpha", 0.99)
+            win.wm_attributes("-alpha", 1)
+    except Exception:
+        pass
+
+
+def _finalize_dialog(dialog, parent):
+    dialog.update_idletasks()
+    px, py = parent.winfo_rootx(), parent.winfo_rooty()
+    pw, ph = parent.winfo_width(), parent.winfo_height()
+    w, h = dialog.winfo_width(), dialog.winfo_height()
+    dialog.geometry(f"+{px + (pw - w) // 2}+{py + (ph - h) // 2}")
+    dialog.deiconify()
+    _apply_dark_title_bar(dialog)
+    dialog.grab_set()
+    dialog.wait_window()
+
+
 class TextDialog(tk.Toplevel):
     def __init__(self, parent, text="", size=30, color="red"):
         super().__init__(parent)
+        self.withdraw()
         self.title("Add Text")
         self.transient(parent)
-        self.grab_set()
         self.result = None
 
         ttk.Label(self, text="Text:").grid(row=0, column=0, sticky=tk.W, padx=8, pady=6)
         self.text_var = tk.StringVar(value=text)
         entry = ttk.Entry(self, textvariable=self.text_var, width=32)
         entry.grid(row=0, column=1, padx=8, pady=6)
-        entry.focus_set()
+        self.after_idle(entry.focus_set)
 
         ttk.Label(self, text="Font size:").grid(
             row=1, column=0, sticky=tk.W, padx=8, pady=6
@@ -89,12 +118,7 @@ class TextDialog(tk.Toplevel):
         self.bind("<Return>", lambda e: self._ok())
         self.bind("<Escape>", lambda e: self._cancel())
 
-        self.update_idletasks()
-        px, py = parent.winfo_rootx(), parent.winfo_rooty()
-        pw, ph = parent.winfo_width(), parent.winfo_height()
-        w, h = self.winfo_width(), self.winfo_height()
-        self.geometry(f"+{px + (pw - w) // 2}+{py + (ph - h) // 2}")
-        self.wait_window(self)
+        _finalize_dialog(self, parent)
 
     def _pick_color(self):
         c = colorchooser.askcolor(
@@ -128,9 +152,9 @@ class TextDialog(tk.Toplevel):
 class ShapeDialog(tk.Toplevel):
     def __init__(self, parent, shape="Rectangle", color="yellow", width=3, fill=False):
         super().__init__(parent)
+        self.withdraw()
         self.title("Draw Shape")
         self.transient(parent)
-        self.grab_set()
         self.result = None
 
         ttk.Label(self, text="Shape:").grid(
@@ -176,12 +200,7 @@ class ShapeDialog(tk.Toplevel):
         self.bind("<Return>", lambda e: self._ok())
         self.bind("<Escape>", lambda e: self._cancel())
 
-        self.update_idletasks()
-        px, py = parent.winfo_rootx(), parent.winfo_rooty()
-        pw, ph = parent.winfo_width(), parent.winfo_height()
-        w, h = self.winfo_width(), self.winfo_height()
-        self.geometry(f"+{px + (pw - w) // 2}+{py + (ph - h) // 2}")
-        self.wait_window(self)
+        _finalize_dialog(self, parent)
 
     def _pick_color(self):
         c = colorchooser.askcolor(
@@ -216,9 +235,9 @@ class ShapeDialog(tk.Toplevel):
 class ConfirmDialog(tk.Toplevel):
     def __init__(self, parent, title="Unsaved Changes", message=""):
         super().__init__(parent)
+        self.withdraw()
         self.title(title)
         self.transient(parent)
-        self.grab_set()
         self.result = None
 
         ttk.Label(self, text=message, justify=tk.LEFT).pack(padx=20, pady=(16, 12))
@@ -238,15 +257,71 @@ class ConfirmDialog(tk.Toplevel):
         self.bind("<Return>", lambda e: self._choose(True))
         self.bind("<Escape>", lambda e: self._choose(None))
 
-        self.update_idletasks()
-        px, py = parent.winfo_rootx(), parent.winfo_rooty()
-        pw, ph = parent.winfo_width(), parent.winfo_height()
-        w, h = self.winfo_width(), self.winfo_height()
-        self.geometry(f"+{px + (pw - w) // 2}+{py + (ph - h) // 2}")
-        self.wait_window(self)
+        _finalize_dialog(self, parent)
 
     def _choose(self, value):
         self.result = value
+        self.destroy()
+
+
+class NumberDialog(tk.Toplevel):
+    def __init__(
+        self,
+        parent,
+        title,
+        prompt,
+        initialvalue=0,
+        minvalue=None,
+        maxvalue=None,
+        is_float=False,
+    ):
+        super().__init__(parent)
+        self.withdraw()
+        self.title(title)
+        self.transient(parent)
+        self.result = None
+        self.is_float = is_float
+        self.minvalue = minvalue
+        self.maxvalue = maxvalue
+
+        ttk.Label(self, text=prompt).pack(padx=20, pady=(16, 8))
+
+        self.value_var = tk.StringVar(value=str(initialvalue))
+        entry = ttk.Entry(self, textvariable=self.value_var, width=15)
+        entry.pack(padx=20, pady=6)
+        self.after_idle(entry.focus_set)
+        self.after_idle(lambda: entry.select_range(0, tk.END))
+
+        self.error_var = tk.StringVar(value="")
+        ttk.Label(self, textvariable=self.error_var, foreground="red").pack(padx=20)
+
+        btn = ttk.Frame(self)
+        btn.pack(pady=(6, 14))
+        ttk.Button(btn, text="OK", command=self._ok).pack(side=tk.LEFT, padx=4)
+        ttk.Button(btn, text="Cancel", command=self._cancel).pack(side=tk.LEFT, padx=4)
+
+        self.bind("<Return>", lambda e: self._ok())
+        self.bind("<Escape>", lambda e: self._cancel())
+
+        _finalize_dialog(self, parent)
+
+    def _ok(self):
+        raw = self.value_var.get().strip()
+        try:
+            val = float(raw) if self.is_float else int(raw)
+        except (ValueError, tk.TclError):
+            self.error_var.set("Please enter a valid number.")
+            return
+        if self.minvalue is not None and val < self.minvalue:
+            self.error_var.set(f"Value must be at least {self.minvalue}.")
+            return
+        if self.maxvalue is not None and val > self.maxvalue:
+            self.error_var.set(f"Value must be at most {self.maxvalue}.")
+            return
+        self.result = val
+        self.destroy()
+
+    def _cancel(self):
         self.destroy()
 
 
@@ -324,21 +399,7 @@ class Motaka:
             pass
 
     def _set_dark_title_bar(self):
-        if pywinstyles is None:
-            return
-
-        try:
-            version = sys.getwindowsversion()
-            if version.major == 10 and version.build >= 22000:
-                pywinstyles.change_header_color(self.root, "#0d0d0d")
-                pywinstyles.change_title_color(self.root, "#e0e0e0")
-                pywinstyles.change_border_color(self.root, "#2a2a2a")
-            elif version.major == 10:
-                pywinstyles.apply_style(self.root, "dark")
-                self.root.wm_attributes("-alpha", 0.99)
-                self.root.wm_attributes("-alpha", 1)
-        except Exception:
-            pass
+        _apply_dark_title_bar(self.root)
 
     def _configure_styles(self):
         style = ttk.Style()
@@ -1061,16 +1122,18 @@ class Motaka:
     def rotate_dialog(self):
         if self.current_image is None:
             return
-        angle = simpledialog.askfloat(
+        dlg = NumberDialog(
+            self.root,
             "Rotate",
             "Angle in degrees (clockwise):",
             initialvalue=90,
             minvalue=-360,
             maxvalue=360,
-            parent=self.root,
+            is_float=True,
         )
-        if angle is None:
+        if dlg.result is None:
             return
+        angle = dlg.result
         self._cancel_modes()
         self._commit_pending_adjustments()
         self.push_undo()
@@ -1083,15 +1146,17 @@ class Motaka:
         if self.current_image is None:
             return
         w, h = self.current_image.size
-        new_w = simpledialog.askinteger(
+        dlg = NumberDialog(
+            self.root,
             "Resize",
             f"New width (current {w}):",
             initialvalue=w,
             minvalue=1,
-            parent=self.root,
+            is_float=False,
         )
-        if not new_w:
+        if dlg.result is None:
             return
+        new_w = int(dlg.result)
         new_h = max(1, int(h * new_w / w))
         self._cancel_modes()
         self._commit_pending_adjustments()
