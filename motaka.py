@@ -1111,6 +1111,10 @@ class Motaka:
     def start_crop(self):
         if self.current_image is None:
             return
+        if self.crop_mode:
+            self._cancel_modes()
+            self.status.set("")
+            return
         self._cancel_modes()
         self._exit_hand_mode()
         self.crop_mode = True
