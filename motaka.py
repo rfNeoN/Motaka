@@ -632,6 +632,18 @@ class Motaka:
         self.filter_frame = None
         self.filter_visible = False
 
+        self.rotate_base = None
+        self.rotating = False
+        self._rotate_job = None
+        self._rotate_pre_dirty = False
+        self.rotate_frame = None
+        self.rotate_visible = False
+        self.rotate_btn = None
+        self._rotate_syncing = False
+        self.rotate_angle_var = None
+        self.rotate_angle_entry_var = None
+        self.rotate_expand_var = None
+
         self._icons = {}
         self.tool_buttons = {}
         self.filter_btn = None
@@ -712,8 +724,8 @@ class Motaka:
         self.tool_buttons["crop"] = self._add_icon_button(
             sidebar, "crop", "Crop", self.start_crop, "C"
         )
-        self._add_icon_button(
-            sidebar, "rotate-right", "Rotate", self.rotate_dialog, "↻"
+        self.rotate_btn = self._add_icon_button(
+            sidebar, "rotate-right", "Rotate", self.toggle_rotate_panel, "↻"
         )
         self._add_icon_button(
             sidebar, "image-size-select-large", "Resize", self.resize_dialog, "Sz"
@@ -760,6 +772,7 @@ class Motaka:
 
         self._build_adjust_panel(main)
         self._build_filter_panel(main)
+        self._build_rotate_panel(main)
 
     def _icon(self, name, size=18, color="#d4d4d4"):
         key = (name, size, color)
@@ -945,6 +958,179 @@ class Motaka:
             if self.filter_btn is not None:
                 self.filter_btn.configure(style="Sidebar.TButton")
 
+    def _build_rotate_panel(self, parent):
+        frame = ttk.LabelFrame(parent, text="Rotate", padding=8)
+        self.rotate_frame = frame
+        self.rotate_visible = False
+
+        row = ttk.Frame(frame)
+        row.pack(fill=tk.X, pady=(0, 4))
+        ttk.Label(row, text="Angle:").pack(side=tk.LEFT, padx=(0, 6))
+        self.rotate_angle_var = tk.DoubleVar(value=0.0)
+        self.rotate_angle_entry_var = tk.StringVar(value="0.0")
+        entry = ttk.Entry(row, textvariable=self.rotate_angle_entry_var, width=8)
+        entry.pack(side=tk.LEFT)
+        ttk.Label(row, text="°").pack(side=tk.LEFT, padx=(4, 0))
+
+        self.rotate_angle_entry_var.trace_add("write", self._on_rotate_entry_change)
+
+        ttk.Scale(
+            frame,
+            from_=-180,
+            to=180,
+            variable=self.rotate_angle_var,
+            orient=tk.HORIZONTAL,
+            length=180,
+            command=self._on_rotate_slider_move,
+        ).pack(fill=tk.X, pady=(4, 6))
+
+        self.rotate_expand_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(
+            frame,
+            text="Expand (don't crop corners)",
+            variable=self.rotate_expand_var,
+            command=self._on_rotate_change,
+        ).pack(anchor=tk.W, pady=(4, 6))
+
+        btns = ttk.Frame(frame)
+        btns.pack(fill=tk.X, pady=(4, 0))
+        ttk.Button(btns, text="Apply", command=self.apply_rotation).pack(
+            side=tk.LEFT, padx=2
+        )
+        ttk.Button(btns, text="Cancel", command=self.cancel_rotation).pack(
+            side=tk.LEFT, padx=2
+        )Replace rotate dialog with live-preview sidebar panel
+
+    def toggle_rotate_panel(self):
+        self.rotate_visible = not self.rotate_visible
+        if self.rotate_visible:
+            self.rotate_frame.pack(side=tk.RIGHT, fill=tk.Y, padx=(6, 0))
+            if self.rotate_btn is not None:
+                self.rotate_btn.configure(style="Accent.TButton")
+        else:
+            self.rotate_frame.pack_forget()
+            if self.rotate_btn is not None:
+                self.rotate_btn.configure(style="Sidebar.TButton")
+
+    def _on_rotate_slider_move(self, value):
+        if self._rotate_syncing:
+            return
+        try:
+            v = float(value)
+        except (ValueError, tk.TclError):
+            return
+        self._rotate_syncing = True
+        try:
+            self.rotate_angle_entry_var.set(f"{v:.1f}")
+        finally:
+            self._rotate_syncing = False
+        self._on_rotate_change()
+
+    def _on_rotate_entry_change(self, *args):
+        if self._rotate_syncing:
+            return
+        text = self.rotate_angle_entry_var.get().strip()
+        if not text or text in ("-", ".", "-."):
+            return
+        try:
+            v = float(text)
+        except ValueError:
+            return
+        clamped = max(-180.0, min(180.0, v))
+        if clamped != v:
+            self._rotate_syncing = True
+            try:
+                self.rotate_angle_entry_var.set(f"{clamped:.1f}")
+            finally:
+                self._rotate_syncing = False
+        self._rotate_syncing = True
+        try:
+            self.rotate_angle_var.set(clamped)
+        finally:
+            self._rotate_syncing = False
+        self._on_rotate_change()
+
+    def _on_rotate_change(self):
+        if self.current_image is None:
+            return
+        self._commit_pending_adjustments()
+        self._commit_pending_filters()
+        if not self.rotating:
+            self.rotate_base = self.current_image.copy()
+            self.rotating = True
+            self._rotate_pre_dirty = self._dirty
+            self._dirty = True
+        if self._rotate_job:
+            self.root.after_cancel(self._rotate_job)
+        self._rotate_job = self.root.after(30, self._update_rotate_preview)
+
+    def _update_rotate_preview(self):
+        self._rotate_job = None
+        if not self.rotating or self.rotate_base is None:
+            return
+        try:
+            angle = self.rotate_angle_var.get()
+        except (tk.TclError, ValueError):
+            return
+        expand = self.rotate_expand_var.get()
+        rotated = self.rotate_base.rotate(-angle, expand=expand, resample=Image.BICUBIC)
+        self.current_image = rotated
+        self.refresh()
+
+    def _reset_rotate_state(self):
+        if self._rotate_job:
+            self.root.after_cancel(self._rotate_job)
+            self._rotate_job = None
+        self.rotating = False
+        self.rotate_base = None
+        self._rotate_syncing = True
+        try:
+            self.rotate_angle_var.set(0.0)
+            self.rotate_angle_entry_var.set("0.0")
+            self.rotate_expand_var.set(True)
+        finally:
+            self._rotate_syncing = False
+
+    def apply_rotation(self):
+        if not self.rotating:
+            return
+        if self._rotate_job:
+            self.root.after_cancel(self._rotate_job)
+            self._rotate_job = None
+        self._update_rotate_preview()
+        try:
+            angle = self.rotate_angle_var.get()
+        except (tk.TclError, ValueError):
+            angle = 0
+        if abs(angle) < 0.01:
+            self.current_image = self.rotate_base
+            self._dirty = self._rotate_pre_dirty
+            self._reset_rotate_state()
+            self.refresh()
+            self.status.set("No rotation applied")
+            return
+        self.undo_stack.append(self.rotate_base)
+        if len(self.undo_stack) > 25:
+            self.undo_stack.pop(0)
+        self.redo_stack.clear()
+        self._reset_rotate_state()
+        self.pan_x = self.pan_y = 0
+        self.refresh()
+        self.status.set(f"Rotated {angle:.1f}°")
+
+    def cancel_rotation(self):
+        if not self.rotating:
+            return
+        self.current_image = self.rotate_base
+        self._dirty = self._rotate_pre_dirty
+        self._reset_rotate_state()
+        self.refresh()
+        self.status.set("Rotation cancelled")
+
+    def _commit_pending_rotation(self):
+        if self.rotating and self.rotate_base is not None:
+            self.apply_rotation()
+
     def _bind_shortcuts(self):
         self.root.bind("<Control-o>", lambda e: self.open_image())
         self.root.bind("<Control-s>", lambda e: self.save_image())
@@ -1042,6 +1228,7 @@ class Motaka:
         self._exit_hand_mode()
         self._reset_adjust_state()
         self._reset_filter_state()
+        self._reset_rotate_state()
         self.current_image = new_img
         self.original = new_img.copy()
         self.undo_stack.clear()
@@ -1078,6 +1265,7 @@ class Motaka:
         self._exit_hand_mode()
         self._reset_adjust_state()
         self._reset_filter_state()
+        self._reset_rotate_state()
         self.current_image = new_img
         self.original = new_img.copy()
         self.undo_stack.clear()
@@ -1221,6 +1409,8 @@ class Motaka:
             self.cancel_adjustments()
         if self.filtering:
             self.cancel_filters()
+        if self.rotating:
+            self.cancel_rotation()
         if not self.undo_stack:
             self.status.set("Nothing to undo")
             return
@@ -1237,6 +1427,8 @@ class Motaka:
             self.cancel_adjustments()
         if self.filtering:
             self.cancel_filters()
+        if self.rotating:
+            self.cancel_rotation()
         if not self.redo_stack:
             self.status.set("Nothing to redo")
             return
@@ -1257,6 +1449,9 @@ class Motaka:
         if self.filtering:
             self.current_image = self.filter_base
             self._reset_filter_state()
+        if self.rotating:
+            self.current_image = self.rotate_base
+            self._reset_rotate_state()
         self.push_undo()
         self.current_image = self.original.copy()
         self.pan_x = self.pan_y = 0
@@ -1419,6 +1614,7 @@ class Motaka:
         if self.current_image is None:
             return
         self._commit_pending_filters()
+        self._commit_pending_rotation()
         value = float(value)
         if not self.adjusting:
             self.adjust_base = self.current_image.copy()
@@ -1484,6 +1680,7 @@ class Motaka:
         if self.current_image is None:
             return
         self._commit_pending_adjustments()
+        self._commit_pending_rotation()
         if not self.filtering:
             self.filter_base = self.current_image.copy()
             self.filtering = True
@@ -1577,6 +1774,7 @@ class Motaka:
     def _commit_pending_edits(self):
         self._commit_pending_adjustments()
         self._commit_pending_filters()
+        self._commit_pending_rotation()
 
     def start_crop(self):
         if self.current_image is None:
@@ -1592,29 +1790,6 @@ class Motaka:
         self.canvas.config(cursor="crosshair")
         self._set_active_tool("crop")
         self.status.set("Crop: drag on the image, then release")
-
-    def rotate_dialog(self):
-        if self.current_image is None:
-            return
-        dlg = NumberDialog(
-            self.root,
-            "Rotate",
-            "Angle in degrees (clockwise):",
-            initialvalue=90,
-            minvalue=-360,
-            maxvalue=360,
-            is_float=True,
-        )
-        if dlg.result is None:
-            return
-        angle = dlg.result
-        self._cancel_modes()
-        self._commit_pending_edits()
-        self.push_undo()
-        self.current_image = self.current_image.rotate(-angle, expand=True)
-        self.pan_x = self.pan_y = 0
-        self.refresh()
-        self.status.set(f"Rotated {angle}°")
 
     def resize_dialog(self):
         if self.current_image is None:
