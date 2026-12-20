@@ -76,7 +76,16 @@ def _finalize_dialog(dialog, parent):
 
 
 class TextDialog(tk.Toplevel):
-    def __init__(self, parent, text="", size=30, color="red"):
+    def __init__(
+        self,
+        parent,
+        text="",
+        size=30,
+        color="red",
+        bold=False,
+        italic=False,
+        outline=False,
+    ):
         super().__init__(parent)
         self.withdraw()
         self.title("Add Text")
@@ -86,7 +95,7 @@ class TextDialog(tk.Toplevel):
         ttk.Label(self, text="Text:").grid(row=0, column=0, sticky=tk.W, padx=8, pady=6)
         self.text_var = tk.StringVar(value=text)
         entry = ttk.Entry(self, textvariable=self.text_var, width=32)
-        entry.grid(row=0, column=1, padx=8, pady=6)
+        entry.grid(row=0, column=1, sticky=tk.W, padx=8, pady=6)
         self.after_idle(entry.focus_set)
 
         ttk.Label(self, text="Font size:").grid(
@@ -111,8 +120,23 @@ class TextDialog(tk.Toplevel):
         )
         self.color_btn.grid(row=2, column=1, sticky=tk.W, padx=8, pady=6)
 
+        style_row = ttk.Frame(self)
+        style_row.grid(row=3, column=0, columnspan=2, sticky=tk.W, padx=8, pady=6)
+        self.bold_var = tk.BooleanVar(value=bold)
+        self.italic_var = tk.BooleanVar(value=italic)
+        self.outline_var = tk.BooleanVar(value=outline)
+        ttk.Checkbutton(style_row, text="Bold", variable=self.bold_var).pack(
+            side=tk.LEFT, padx=(0, 10)
+        )
+        ttk.Checkbutton(style_row, text="Italic", variable=self.italic_var).pack(
+            side=tk.LEFT, padx=(0, 10)
+        )
+        ttk.Checkbutton(style_row, text="Outline", variable=self.outline_var).pack(
+            side=tk.LEFT
+        )
+
         btn = ttk.Frame(self)
-        btn.grid(row=3, column=0, columnspan=2, pady=10)
+        btn.grid(row=4, column=0, columnspan=2, pady=10)
         ttk.Button(btn, text="OK", command=self._ok).pack(side=tk.LEFT, padx=4)
         ttk.Button(btn, text="Cancel", command=self._cancel).pack(side=tk.LEFT, padx=4)
 
@@ -143,7 +167,14 @@ class TextDialog(tk.Toplevel):
                 "Add Text", "Size must be a positive integer.", parent=self
             )
             return
-        self.result = (text, size, self.color_var.get())
+        self.result = (
+            text,
+            size,
+            self.color_var.get(),
+            self.bold_var.get(),
+            self.italic_var.get(),
+            self.outline_var.get(),
+        )
         self.destroy()
 
     def _cancel(self):
@@ -572,6 +603,9 @@ class Motaka:
         self.pending_text = ""
         self.pending_font_size = 30
         self.pending_color = "red"
+        self.pending_bold = False
+        self.pending_italic = False
+        self.pending_outline = False
         self.shape_mode = False
         self.shape_type = "Rectangle"
         self.shape_color = "yellow"
@@ -1612,27 +1646,66 @@ class Motaka:
         self._cancel_modes()
         self._exit_hand_mode()
         dlg = TextDialog(
-            self.root, self.pending_text, self.pending_font_size, self.pending_color
+            self.root,
+            self.pending_text,
+            self.pending_font_size,
+            self.pending_color,
+            self.pending_bold,
+            self.pending_italic,
+            self.pending_outline,
         )
         if dlg.result is None:
             return
-        self.pending_text, self.pending_font_size, self.pending_color = dlg.result
+        (
+            self.pending_text,
+            self.pending_font_size,
+            self.pending_color,
+            self.pending_bold,
+            self.pending_italic,
+            self.pending_outline,
+        ) = dlg.result
         self.text_mode = True
         self.canvas.config(cursor="tcross")
         self._set_active_tool("text")
         self.status.set(f"Click on the image to place: '{self.pending_text}'")
 
-    def _load_font(self, size):
-        for candidate in (
-            "arial.ttf",
-            "Arial.ttf",
-            "DejaVuSans.ttf",
-            "/System/Library/Fonts/Helvetica.ttc",
-        ):
+    def _load_font(self, size, bold=False, italic=False):
+        if bold and italic:
+            candidates = [
+                "arialbi.ttf",
+                "Arial Bold Italic.ttf",
+                "DejaVuSans-BoldOblique.ttf",
+            ]
+        elif bold:
+            candidates = [
+                "arialbd.ttf",
+                "Arial Bold.ttf",
+                "DejaVuSans-Bold.ttf",
+            ]
+        elif italic:
+            candidates = [
+                "ariali.ttf",
+                "Arial Italic.ttf",
+                "DejaVuSans-Oblique.ttf",
+            ]
+        else:
+            candidates = [
+                "arial.ttf",
+                "Arial.ttf",
+                "DejaVuSans.ttf",
+                "/System/Library/Fonts/Helvetica.ttc",
+            ]
+        for name in candidates:
             try:
-                return ImageFont.truetype(candidate, size)
+                return ImageFont.truetype(name, size)
             except OSError:
                 continue
+        if bold or italic:
+            for name in ("arial.ttf", "Arial.ttf", "DejaVuSans.ttf"):
+                try:
+                    return ImageFont.truetype(name, size)
+                except OSError:
+                    continue
         try:
             return ImageFont.load_default(size=size)
         except TypeError:
@@ -1642,10 +1715,23 @@ class Motaka:
         self._commit_pending_edits()
         self.push_undo()
         draw = ImageDraw.Draw(self.current_image)
-        font = self._load_font(self.pending_font_size)
-        draw.text(
-            (ix, iy), self.pending_text, fill=self.pending_color, font=font, anchor="mm"
+        font = self._load_font(
+            self.pending_font_size,
+            self.pending_bold,
+            self.pending_italic,
         )
+
+        draw_kwargs = {
+            "fill": self.pending_color,
+            "font": font,
+            "anchor": "mm",
+        }
+        if self.pending_outline:
+            draw_kwargs["stroke_width"] = max(2, self.pending_font_size // 25)
+            draw_kwargs["stroke_fill"] = "black"
+
+        draw.text((ix, iy), self.pending_text, **draw_kwargs)
+
         self._cancel_modes()
         self.refresh()
         self.status.set(f"Text placed at ({ix}, {iy}) (centered)")
