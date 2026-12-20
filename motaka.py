@@ -599,6 +599,10 @@ class Motaka:
         self.crop_mode = False
         self.crop_start = None
         self.crop_rect = None
+        self.crop_rect_img = None
+        self._crop_dragging = None
+        self._crop_drag_orig = None
+        self.crop_action_bar = None
         self.text_mode = False
         self.pending_text = ""
         self.pending_font_size = 30
@@ -773,6 +777,7 @@ class Motaka:
         self._build_adjust_panel(main)
         self._build_filter_panel(main)
         self._build_rotate_panel(main)
+        self._build_crop_action_bar()
 
     def _icon(self, name, size=18, color="#d4d4d4"):
         key = (name, size, color)
@@ -937,6 +942,8 @@ class Motaka:
         )
 
     def toggle_adjust_panel(self):
+        if self.crop_mode:
+            self.cancel_crop()
         self.adjust_visible = not self.adjust_visible
         if self.adjust_visible:
             self.adjust_frame.pack(side=tk.RIGHT, fill=tk.Y, padx=(6, 0))
@@ -948,6 +955,8 @@ class Motaka:
                 self.adjust_btn.configure(style="Sidebar.TButton")
 
     def toggle_filter_panel(self):
+        if self.crop_mode:
+            self.cancel_crop()
         self.filter_visible = not self.filter_visible
         if self.filter_visible:
             self.filter_frame.pack(side=tk.RIGHT, fill=tk.Y, padx=(6, 0))
@@ -999,9 +1008,11 @@ class Motaka:
         )
         ttk.Button(btns, text="Cancel", command=self.cancel_rotation).pack(
             side=tk.LEFT, padx=2
-        )Replace rotate dialog with live-preview sidebar panel
+        )
 
     def toggle_rotate_panel(self):
+        if self.crop_mode:
+            self.cancel_crop()
         self.rotate_visible = not self.rotate_visible
         if self.rotate_visible:
             self.rotate_frame.pack(side=tk.RIGHT, fill=tk.Y, padx=(6, 0))
@@ -1131,6 +1142,228 @@ class Motaka:
         if self.rotating and self.rotate_base is not None:
             self.apply_rotation()
 
+    def _build_crop_action_bar(self):
+        bar = tk.Frame(self.root, bg="#050505")
+        self.crop_action_bar = bar
+        check_img = self._icon_image("check")
+        close_img = self._icon_image("close")
+        if check_img is not None:
+            btn = ttk.Button(
+                bar,
+                image=check_img,
+                command=self.apply_crop,
+                style="Sidebar.TButton",
+                takefocus=False,
+            )
+            btn._photo = check_img
+        else:
+            btn = ttk.Button(
+                bar,
+                text="✓",
+                command=self.apply_crop,
+                style="Sidebar.TButton",
+                takefocus=False,
+            )
+        btn.pack(side=tk.LEFT, padx=(0, 2))
+        self._attach_tooltip(btn, "Apply crop")
+        if close_img is not None:
+            btn = ttk.Button(
+                bar,
+                image=close_img,
+                command=self.cancel_crop,
+                style="Sidebar.TButton",
+                takefocus=False,
+            )
+            btn._photo = close_img
+        else:
+            btn = ttk.Button(
+                bar,
+                text="✗",
+                command=self.cancel_crop,
+                style="Sidebar.TButton",
+                takefocus=False,
+            )
+        btn.pack(side=tk.LEFT)
+        self._attach_tooltip(btn, "Cancel crop")
+
+    def _show_crop_action_bar(self):
+        if self.crop_action_bar is None:
+            return
+        self.root.update_idletasks()
+        crop_btn = self.tool_buttons["crop"]
+        bar_h = self.crop_action_bar.winfo_reqheight()
+        x = (
+            crop_btn.winfo_rootx()
+            - self.root.winfo_rootx()
+            + crop_btn.winfo_width()
+            + 4
+        )
+        y = (
+            crop_btn.winfo_rooty()
+            - self.root.winfo_rooty()
+            + (crop_btn.winfo_height() - bar_h) // 2
+        )
+        self.crop_action_bar.place(x=x, y=y)
+        self.crop_action_bar.lift()
+
+    def _hide_crop_action_bar(self):
+        if self.crop_action_bar is not None:
+            self.crop_action_bar.place_forget()
+
+    def cancel_crop(self):
+        if not self.crop_mode:
+            return
+        self.crop_mode = False
+        self.crop_rect_img = None
+        self._crop_dragging = None
+        self._crop_drag_orig = None
+        self.canvas.config(cursor="")
+        self._set_active_tool(None)
+        self._hide_crop_action_bar()
+        self.refresh()
+        self.status.set("")
+
+    def apply_crop(self):
+        if not self.crop_mode or not self.crop_rect_img:
+            return
+        ix0, iy0, ix1, iy1 = self.crop_rect_img
+        W, H = self.current_image.size
+        ix0, iy0 = max(0, ix0), max(0, iy0)
+        ix1, iy1 = min(W, ix1), min(H, iy1)
+        if ix1 - ix0 < 5 or iy1 - iy0 < 5:
+            self.status.set("Crop cancelled (selection too small)")
+            return
+        self._commit_pending_edits()
+        self.push_undo()
+        self.current_image = self.current_image.crop((ix0, iy0, ix1, iy1))
+        self.crop_mode = False
+        self.crop_rect_img = None
+        self._crop_dragging = None
+        self._crop_drag_orig = None
+        self.canvas.config(cursor="")
+        self._set_active_tool(None)
+        self._hide_crop_action_bar()
+        self.pan_x = self.pan_y = 0
+        self.refresh()
+        self.status.set(f"Cropped to {ix1 - ix0}x{iy1 - iy0}")
+
+    def _hit_crop_handle(self, cx, cy):
+        if not self.crop_rect_img:
+            return None
+        ix0, iy0, ix1, iy1 = self.crop_rect_img
+        x0, y0 = self._img_to_canvas(ix0, iy0)
+        x1, y1 = self._img_to_canvas(ix1, iy1)
+        t = 10
+        if y0 - t <= cy <= y0 + t and x0 - t <= cx <= x1 + t:
+            return "top"
+        if y1 - t <= cy <= y1 + t and x0 - t <= cx <= x1 + t:
+            return "bottom"
+        if x0 - t <= cx <= x0 + t and y0 - t <= cy <= y1 + t:
+            return "left"
+        if x1 - t <= cx <= x1 + t and y0 - t <= cy <= y1 + t:
+            return "right"
+        return None
+
+    def _img_to_canvas(self, ix, iy):
+        return int(self.offset_x + ix * self.scale), int(
+            self.offset_y + iy * self.scale
+        )
+
+    def _draw_crop_overlay(self):
+        self.canvas.delete("crop_overlay")
+        if not self.crop_mode or not self.crop_rect_img:
+            return
+        ix0, iy0, ix1, iy1 = self.crop_rect_img
+        cx0, cy0 = self._img_to_canvas(ix0, iy0)
+        cx1, cy1 = self._img_to_canvas(ix1, iy1)
+        cw = max(self.canvas.winfo_width(), 1)
+        ch = max(self.canvas.winfo_height(), 1)
+
+        dim = dict(fill="black", stipple="gray50", outline="", tags="crop_overlay")
+        self.canvas.create_rectangle(0, 0, cw, cy0, **dim)
+        self.canvas.create_rectangle(0, cy1, cw, ch, **dim)
+        self.canvas.create_rectangle(0, cy0, cx0, cy1, **dim)
+        self.canvas.create_rectangle(cx1, cy0, cw, cy1, **dim)
+
+        hs = 2
+        self.canvas.create_rectangle(
+            cx0 - hs,
+            cy0 - hs,
+            cx1 + hs,
+            cy0 + hs,
+            fill="yellow",
+            outline="",
+            tags="crop_overlay",
+        )
+        self.canvas.create_rectangle(
+            cx0 - hs,
+            cy1 - hs,
+            cx1 + hs,
+            cy1 + hs,
+            fill="yellow",
+            outline="",
+            tags="crop_overlay",
+        )
+        self.canvas.create_rectangle(
+            cx0 - hs,
+            cy0 - hs,
+            cx0 + hs,
+            cy1 + hs,
+            fill="yellow",
+            outline="",
+            tags="crop_overlay",
+        )
+        self.canvas.create_rectangle(
+            cx1 - hs,
+            cy0 - hs,
+            cx1 + hs,
+            cy1 + hs,
+            fill="yellow",
+            outline="",
+            tags="crop_overlay",
+        )
+
+        mid_x = (cx0 + cx1) // 2
+        mid_y = (cy0 + cy1) // 2
+        for dx in (-6, 0, 6):
+            self.canvas.create_line(
+                mid_x + dx,
+                cy0 - hs,
+                mid_x + dx,
+                cy0 + hs,
+                fill="black",
+                width=2,
+                tags="crop_overlay",
+            )
+            self.canvas.create_line(
+                mid_x + dx,
+                cy1 - hs,
+                mid_x + dx,
+                cy1 + hs,
+                fill="black",
+                width=2,
+                tags="crop_overlay",
+            )
+        for dy in (-6, 0, 6):
+            self.canvas.create_line(
+                cx0 - hs,
+                mid_y + dy,
+                cx0 + hs,
+                mid_y + dy,
+                fill="black",
+                width=2,
+                tags="crop_overlay",
+            )
+            self.canvas.create_line(
+                cx1 - hs,
+                mid_y + dy,
+                cx1 + hs,
+                mid_y + dy,
+                fill="black",
+                width=2,
+                tags="crop_overlay",
+            )
+
     def _bind_shortcuts(self):
         self.root.bind("<Control-o>", lambda e: self.open_image())
         self.root.bind("<Control-s>", lambda e: self.save_image())
@@ -1170,6 +1403,11 @@ class Motaka:
                 pass
 
     def _cancel_modes(self):
+        if self.crop_mode:
+            self._hide_crop_action_bar()
+            self.crop_rect_img = None
+            self._crop_dragging = None
+            self._crop_drag_orig = None
         self.crop_mode = False
         self.crop_start = None
         self.crop_rect = None
@@ -1526,6 +1764,7 @@ class Motaka:
             self.offset_x, self.offset_y, anchor=tk.NW, image=self.photo
         )
         self.zoom_var.set(f"Zoom: {int(self.scale * 100)}%")
+        self._draw_crop_overlay()
 
     def _apply_pan(self):
         if self.image_item_id is None or self.current_image is None:
@@ -1537,6 +1776,7 @@ class Motaka:
         self.offset_x = (cw - dw) // 2 + self.pan_x
         self.offset_y = (ch - dh) // 2 + self.pan_y
         self.canvas.coords(self.image_item_id, self.offset_x, self.offset_y)
+        self._draw_crop_overlay()
 
     def canvas_to_image(self, cx, cy):
         if self.scale <= 0:
@@ -1604,6 +1844,14 @@ class Motaka:
     def on_mouse_move(self, evt):
         if self.current_image is None or self.scale <= 0:
             return
+        if self.crop_mode and not self._crop_dragging:
+            handle = self._hit_crop_handle(evt.x, evt.y)
+            if handle in ("top", "bottom"):
+                self.canvas.config(cursor="sb_v_double_arrow")
+            elif handle in ("left", "right"):
+                self.canvas.config(cursor="sb_h_double_arrow")
+            else:
+                self.canvas.config(cursor="")
         ix, iy = self.canvas_to_image(evt.x, evt.y)
         if 0 <= ix < self.current_image.width and 0 <= iy < self.current_image.height:
             self.zoom_var.set(f"({ix}, {iy})  Zoom: {int(self.scale * 100)}%")
@@ -1780,16 +2028,24 @@ class Motaka:
         if self.current_image is None:
             return
         if self.crop_mode:
-            self._cancel_modes()
-            self.status.set("")
+            self.cancel_crop()
             return
+        if self.filter_visible:
+            self.toggle_filter_panel()
+        if self.adjust_visible:
+            self.toggle_adjust_panel()
+        if self.rotate_visible:
+            self.toggle_rotate_panel()
         self._cancel_modes()
         self._exit_hand_mode()
         self.crop_mode = True
-        self.crop_start = None
-        self.canvas.config(cursor="crosshair")
+        W, H = self.current_image.size
+        self.crop_rect_img = (0, 0, W, H)
+        self._crop_dragging = None
         self._set_active_tool("crop")
-        self.status.set("Crop: drag on the image, then release")
+        self._show_crop_action_bar()
+        self.refresh()
+        self.status.set("Crop: drag a side handle, then click ✓")
 
     def resize_dialog(self):
         if self.current_image is None:
@@ -1969,9 +2225,12 @@ class Motaka:
             self.pan_anchor = (evt.x, evt.y)
             return
         if self.crop_mode:
-            self.crop_start = (evt.x, evt.y)
-            self.crop_rect = None
-        elif self.text_mode:
+            handle = self._hit_crop_handle(evt.x, evt.y)
+            if handle:
+                self._crop_dragging = handle
+                self._crop_drag_orig = self.crop_rect_img
+            return
+        if self.text_mode:
             ix, iy = self.canvas_to_image(evt.x, evt.y)
             self.place_text(ix, iy)
         elif self.shape_mode:
@@ -1987,14 +2246,36 @@ class Motaka:
             self.pan_anchor = (evt.x, evt.y)
             self._apply_pan()
             return
-        if self.crop_mode and self.crop_start:
-            if self.crop_rect:
-                self.canvas.delete(self.crop_rect)
-            x0, y0 = self.crop_start
-            self.crop_rect = self.canvas.create_rectangle(
-                x0, y0, evt.x, evt.y, outline="yellow", width=2, dash=(4, 4)
-            )
-        elif self.shape_mode and self.shape_start:
+        if self.crop_mode and self._crop_dragging and self._crop_drag_orig:
+            ix, iy = self.canvas_to_image(evt.x, evt.y)
+            ox0, oy0, ox1, oy1 = self._crop_drag_orig
+            W, H = self.current_image.size
+            if self._crop_dragging == "top":
+                x0, y0, x1, y1 = ox0, iy, ox1, oy1
+            elif self._crop_dragging == "bottom":
+                x0, y0, x1, y1 = ox0, oy0, ox1, iy
+            elif self._crop_dragging == "left":
+                x0, y0, x1, y1 = ix, oy0, ox1, oy1
+            else:
+                x0, y0, x1, y1 = ox0, oy0, ix, oy1
+            x0 = max(0, min(x0, W))
+            y0 = max(0, min(y0, H))
+            x1 = max(0, min(x1, W))
+            y1 = max(0, min(y1, H))
+            if x1 - x0 < 5:
+                if self._crop_dragging == "left":
+                    x0 = x1 - 5
+                else:
+                    x1 = x0 + 5
+            if y1 - y0 < 5:
+                if self._crop_dragging == "top":
+                    y0 = y1 - 5
+                else:
+                    y1 = y0 + 5
+            self.crop_rect_img = (x0, y0, x1, y1)
+            self._draw_crop_overlay()
+            return
+        if self.shape_mode and self.shape_start:
             if self.shape_preview:
                 self.canvas.delete(self.shape_preview)
             x0, y0 = self.shape_start
@@ -2022,30 +2303,9 @@ class Motaka:
         if self.hand_mode:
             self.pan_anchor = None
             return
-        if self.crop_mode and self.crop_start:
-            x0, y0 = self.crop_start
-            x1, y1 = evt.x, evt.y
-            self._cancel_modes()
-
-            ix0, iy0 = self.canvas_to_image(min(x0, x1), min(y0, y1))
-            ix1, iy1 = self.canvas_to_image(max(x0, x1), max(y0, y1))
-            W, H = self.current_image.size
-            ix0, iy0 = max(0, ix0), max(0, iy0)
-            ix1, iy1 = min(W, ix1), min(H, iy1)
-
-            if ix1 - ix0 < 5 or iy1 - iy0 < 5:
-                self.status.set("Crop cancelled (selection too small)")
-                self.refresh()
-                return
-
-            self._commit_pending_edits()
-            self.push_undo()
-            self.current_image = self.current_image.crop((ix0, iy0, ix1, iy1))
-            self.pan_x = self.pan_y = 0
-            self.refresh()
-            self.status.set(f"Cropped to {ix1 - ix0}x{iy1 - iy0}")
+        if self.crop_mode:
+            self._crop_dragging = None
             return
-
         if self.shape_mode and self.shape_start:
             x0, y0 = self.shape_start
             x1, y1 = evt.x, evt.y
