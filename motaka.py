@@ -946,9 +946,27 @@ class Motaka:
             side=tk.LEFT, padx=2
         )
 
+    def _close_all_side_panels(self, except_panel=None):
+        if except_panel != "adjust" and self.adjust_visible:
+            self.adjust_frame.pack_forget()
+            self.adjust_visible = False
+            if self.adjust_btn is not None:
+                self.adjust_btn.configure(style="Sidebar.TButton")
+        if except_panel != "filter" and self.filter_visible:
+            self.filter_frame.pack_forget()
+            self.filter_visible = False
+            if self.filter_btn is not None:
+                self.filter_btn.configure(style="Sidebar.TButton")
+        if except_panel != "rotate" and self.rotate_visible:
+            self.rotate_frame.pack_forget()
+            self.rotate_visible = False
+            if self.rotate_btn is not None:
+                self.rotate_btn.configure(style="Sidebar.TButton")
+
     def toggle_adjust_panel(self):
         if self.crop_mode:
             self.cancel_crop()
+        self._close_all_side_panels(except_panel="adjust")
         self.adjust_visible = not self.adjust_visible
         if self.adjust_visible:
             self.adjust_frame.pack(side=tk.RIGHT, fill=tk.Y, padx=(6, 0))
@@ -962,6 +980,7 @@ class Motaka:
     def toggle_filter_panel(self):
         if self.crop_mode:
             self.cancel_crop()
+        self._close_all_side_panels(except_panel="filter")
         self.filter_visible = not self.filter_visible
         if self.filter_visible:
             self.filter_frame.pack(side=tk.RIGHT, fill=tk.Y, padx=(6, 0))
@@ -999,12 +1018,14 @@ class Motaka:
         ).pack(fill=tk.X, pady=(4, 6))
 
         self.rotate_expand_var = tk.BooleanVar(value=True)
-        ttk.Checkbutton(
+        expand_cb = ttk.Checkbutton(
             frame,
-            text="Expand (don't crop corners)",
+            text= "Expand (don't crop corners)",
             variable=self.rotate_expand_var,
             command=self._on_rotate_change,
-        ).pack(anchor=tk.W, pady=(4, 6))
+        )
+        expand_cb.pack(anchor=tk.W, pady=(4, 6))
+        self._attach_tooltip(expand_cb, "Expand canvas to fit rotated image")
 
         btns = ttk.Frame(frame)
         btns.pack(fill=tk.X, pady=(4, 0))
@@ -1018,6 +1039,7 @@ class Motaka:
     def toggle_rotate_panel(self):
         if self.crop_mode:
             self.cancel_crop()
+        self._close_all_side_panels(except_panel="rotate")
         self.rotate_visible = not self.rotate_visible
         if self.rotate_visible:
             self.rotate_frame.pack(side=tk.RIGHT, fill=tk.Y, padx=(6, 0))
