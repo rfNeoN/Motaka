@@ -1718,7 +1718,10 @@ class Motaka:
         cw = max(self.canvas.winfo_width(), 1)
         ch = max(self.canvas.winfo_height(), 1)
         iw, ih = self.current_image.size
-        fit = min(cw / iw, ch / ih, 1.0)
+        margin = 12
+        avail_w = max(1, cw - 2 * margin)
+        avail_h = max(1, ch - 2 * margin)
+        fit = min(avail_w / iw, avail_h / ih, 1.0)
         self.scale = fit * self.user_zoom
         dw, dh = max(1, int(iw * self.scale)), max(1, int(ih * self.scale))
 
@@ -1796,7 +1799,10 @@ class Motaka:
         iw, ih = self.current_image.size
         cw = max(self.canvas.winfo_width(), 1)
         ch = max(self.canvas.winfo_height(), 1)
-        fit = min(cw / iw, ch / ih, 1.0)
+        margin = 12
+        avail_w = max(1, cw - 2 * margin)
+        avail_h = max(1, ch - 2 * margin)
+        fit = min(avail_w / iw, avail_h / ih, 1.0)
         new_scale = fit * new_zoom
         dw, dh = int(iw * new_scale), int(ih * new_scale)
         self.pan_x = int(cx - (cw - dw) // 2 - ix * new_scale)
