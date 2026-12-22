@@ -1293,169 +1293,46 @@ class Motaka:
         self.canvas.create_rectangle(0, cy0, cx0, cy1, **dim)
         self.canvas.create_rectangle(cx1, cy0, cw, cy1, **dim)
 
-        hs = 2
-        self.canvas.create_rectangle(
-            cx0 - hs,
-            cy0 - hs,
-            cx1 + hs,
-            cy0 + hs,
-            fill="yellow",
-            outline="",
-            tags="crop_overlay",
-        )
-        self.canvas.create_rectangle(
-            cx0 - hs,
-            cy1 - hs,
-            cx1 + hs,
-            cy1 + hs,
-            fill="yellow",
-            outline="",
-            tags="crop_overlay",
-        )
-        self.canvas.create_rectangle(
-            cx0 - hs,
-            cy0 - hs,
-            cx0 + hs,
-            cy1 + hs,
-            fill="yellow",
-            outline="",
-            tags="crop_overlay",
-        )
-        self.canvas.create_rectangle(
-            cx1 - hs,
-            cy0 - hs,
-            cx1 + hs,
-            cy1 + hs,
-            fill="yellow",
-            outline="",
-            tags="crop_overlay",
-        )
-
         min_dim = min(cx1 - cx0, cy1 - cy0)
         if min_dim >= 20:
-            arm = min(18, min_dim // 3)
-            grip_len = min(16, min_dim // 3)
-            grip_half = 1
+            off = 2
+            arm = 18
+            g = 2
+            halo = g + 2
 
-            self.canvas.create_line(
-                cx0,
-                cy0,
-                cx0 + arm,
-                cy0,
-                fill="black",
-                width=2,
-                capstyle=tk.PROJECTING,
-                tags="crop_overlay",
-            )
-            self.canvas.create_line(
-                cx0,
-                cy0,
-                cx0,
-                cy0 + arm,
-                fill="black",
-                width=2,
-                capstyle=tk.PROJECTING,
-                tags="crop_overlay",
-            )
-            self.canvas.create_line(
-                cx1,
-                cy0,
-                cx1 - arm,
-                cy0,
-                fill="black",
-                width=2,
-                capstyle=tk.PROJECTING,
-                tags="crop_overlay",
-            )
-            self.canvas.create_line(
-                cx1,
-                cy0,
-                cx1,
-                cy0 + arm,
-                fill="black",
-                width=2,
-                capstyle=tk.PROJECTING,
-                tags="crop_overlay",
-            )
-            self.canvas.create_line(
-                cx0,
-                cy1,
-                cx0 + arm,
-                cy1,
-                fill="black",
-                width=2,
-                capstyle=tk.PROJECTING,
-                tags="crop_overlay",
-            )
-            self.canvas.create_line(
-                cx0,
-                cy1,
-                cx0,
-                cy1 - arm,
-                fill="black",
-                width=2,
-                capstyle=tk.PROJECTING,
-                tags="crop_overlay",
-            )
-            self.canvas.create_line(
-                cx1,
-                cy1,
-                cx1 - arm,
-                cy1,
-                fill="black",
-                width=2,
-                capstyle=tk.PROJECTING,
-                tags="crop_overlay",
-            )
-            self.canvas.create_line(
-                cx1,
-                cy1,
-                cx1,
-                cy1 - arm,
-                fill="black",
-                width=2,
-                capstyle=tk.PROJECTING,
-                tags="crop_overlay",
-            )
+            arms = [
+                (cx0 - off, cy0 - off, cx0 - off + arm, cy0 - off),
+                (cx0 - off, cy0 - off, cx0 - off, cy0 - off + arm),
+                (cx1 + off, cy0 - off, cx1 + off - arm, cy0 - off),
+                (cx1 + off, cy0 - off, cx1 + off, cy0 - off + arm),
+                (cx0 - off, cy1 + off, cx0 - off + arm, cy1 + off),
+                (cx0 - off, cy1 + off, cx0 - off, cy1 + off - arm),
+                (cx1 + off, cy1 + off, cx1 + off - arm, cy1 + off),
+                (cx1 + off, cy1 + off, cx1 + off, cy1 + off - arm),
+            ]
 
-            mid_x = (cx0 + cx1) // 2
-            mid_y = (cy0 + cy1) // 2
-            self.canvas.create_rectangle(
-                mid_x - grip_len // 2,
-                cy0 - grip_half,
-                mid_x + grip_len // 2,
-                cy0 + grip_half,
-                fill="black",
-                outline="",
-                tags="crop_overlay",
-            )
-            self.canvas.create_rectangle(
-                mid_x - grip_len // 2,
-                cy1 - grip_half,
-                mid_x + grip_len // 2,
-                cy1 + grip_half,
-                fill="black",
-                outline="",
-                tags="crop_overlay",
-            )
-            self.canvas.create_rectangle(
-                cx0 - grip_half,
-                mid_y - grip_len // 2,
-                cx0 + grip_half,
-                mid_y + grip_len // 2,
-                fill="black",
-                outline="",
-                tags="crop_overlay",
-            )
-            self.canvas.create_rectangle(
-                cx1 - grip_half,
-                mid_y - grip_len // 2,
-                cx1 + grip_half,
-                mid_y + grip_len // 2,
-                fill="black",
-                outline="",
-                tags="crop_overlay",
-            )
+            for x1, y1, x2, y2 in arms:
+                self.canvas.create_line(
+                    x1,
+                    y1,
+                    x2,
+                    y2,
+                    fill="white",
+                    width=halo,
+                    capstyle=tk.PROJECTING,
+                    tags="crop_overlay",
+                )
+            for x1, y1, x2, y2 in arms:
+                self.canvas.create_line(
+                    x1,
+                    y1,
+                    x2,
+                    y2,
+                    fill="black",
+                    width=g,
+                    capstyle=tk.PROJECTING,
+                    tags="crop_overlay",
+                )
 
     def _bind_shortcuts(self):
         self.root.bind("<Control-o>", lambda e: self.open_image())
