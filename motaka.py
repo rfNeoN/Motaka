@@ -2198,10 +2198,17 @@ class Motaka:
         elif self.shape_type == "Line":
             draw.line((x0, y0, x1, y1), fill=self.shape_color, width=self.shape_width)
         elif self.shape_type == "Arrow":
-            draw.line((x0, y0, x1, y1), fill=self.shape_color, width=self.shape_width)
             angle = math.atan2(y1 - y0, x1 - x0)
             ah = max(self.shape_width * 4, 15)
             head_angle = math.pi / 7
+            base_dist = ah * math.cos(head_angle)
+            line_end_x = x1 - base_dist * math.cos(angle)
+            line_end_y = y1 - base_dist * math.sin(angle)
+            draw.line(
+                (x0, y0, line_end_x, line_end_y),
+                fill=self.shape_color,
+                width=self.shape_width,
+            )
             pts = [(x1, y1)]
             for sign in (-1, 1):
                 a = angle + math.pi + sign * head_angle
@@ -2261,27 +2268,68 @@ class Motaka:
             self._draw_crop_overlay()
             return
         if self.shape_mode and self.shape_start:
-            if self.shape_preview:
-                self.canvas.delete(self.shape_preview)
+            self.canvas.delete("shape_preview")
+            self.shape_preview = None
             x0, y0 = self.shape_start
             x1, y1 = evt.x, evt.y
-            if self.shape_type in ("Line", "Arrow"):
-                self.shape_preview = self.canvas.create_line(
+            width_px = max(1, int(round(self.shape_width * self.scale)))
+            if self.shape_type == "Arrow":
+                angle = math.atan2(y1 - y0, x1 - x0)
+                ah_canvas = max(self.shape_width * 4, 15) * self.scale
+                head_angle = math.pi / 7
+                base_dist = ah_canvas * math.cos(head_angle)
+                line_end_x = x1 - base_dist * math.cos(angle)
+                line_end_y = y1 - base_dist * math.sin(angle)
+                self.canvas.create_line(
+                    x0,
+                    y0,
+                    line_end_x,
+                    line_end_y,
+                    fill=self.shape_color,
+                    width=width_px,
+                    tags="shape_preview",
+                )
+                pts = [(x1, y1)]
+                for sign in (-1, 1):
+                    a = angle + math.pi + sign * head_angle
+                    pts.append(
+                        (x1 + ah_canvas * math.cos(a), y1 + ah_canvas * math.sin(a))
+                    )
+                self.canvas.create_polygon(
+                    pts,
+                    fill=self.shape_color,
+                    outline=self.shape_color,
+                    tags="shape_preview",
+                )
+            elif self.shape_type == "Line":
+                self.canvas.create_line(
                     x0,
                     y0,
                     x1,
                     y1,
                     fill=self.shape_color,
-                    width=self.shape_width,
-                    arrow=tk.LAST if self.shape_type == "Arrow" else tk.NONE,
+                    width=width_px,
+                    tags="shape_preview",
                 )
             elif self.shape_type == "Rectangle":
-                self.shape_preview = self.canvas.create_rectangle(
-                    x0, y0, x1, y1, outline=self.shape_color, width=self.shape_width
+                self.canvas.create_rectangle(
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    outline=self.shape_color,
+                    width=width_px,
+                    tags="shape_preview",
                 )
             elif self.shape_type == "Ellipse":
-                self.shape_preview = self.canvas.create_oval(
-                    x0, y0, x1, y1, outline=self.shape_color, width=self.shape_width
+                self.canvas.create_oval(
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    outline=self.shape_color,
+                    width=width_px,
+                    tags="shape_preview",
                 )
 
     def on_mouse_up(self, evt):
