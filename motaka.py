@@ -762,9 +762,13 @@ class Motaka:
         self.canvas.bind("<B2-Motion>", self.on_pan_drag)
         self.canvas.bind("<ButtonRelease-2>", self.on_pan_end)
         self.canvas.bind("<Control-MouseWheel>", self.on_mouse_wheel)
-        self.canvas.bind("<Control-Button-4>", lambda e: self._zoom_at(e.x, e.y, 1.1))
         self.canvas.bind(
-            "<Control-Button-5>", lambda e: self._zoom_at(e.x, e.y, 1 / 1.1)
+            "<Control-Button-4>",
+            lambda e: self._zoom_to(self.user_zoom + 0.10, e.x, e.y),
+        )
+        self.canvas.bind(
+            "<Control-Button-5>",
+            lambda e: self._zoom_to(self.user_zoom - 0.10, e.x, e.y),
         )
         self.canvas.bind("<Motion>", self.on_mouse_move)
 
@@ -1733,7 +1737,7 @@ class Motaka:
         self.image_item_id = self.canvas.create_image(
             self.offset_x, self.offset_y, anchor=tk.NW, image=self.photo
         )
-        self.zoom_var.set(f"Zoom: {int(self.scale * 100)}%")
+        self.zoom_var.set(f"Zoom: {int(self.user_zoom * 100)}%")
         self._draw_crop_overlay()
 
     def _apply_pan(self):
@@ -1763,33 +1767,36 @@ class Motaka:
     def zoom_in(self):
         if self.current_image is None:
             return
-        self._zoom_at(
-            self.canvas.winfo_width() // 2, self.canvas.winfo_height() // 2, 1.25
-        )
+        self._zoom_to(self.user_zoom + 0.25)
 
     def zoom_out(self):
         if self.current_image is None:
             return
-        self._zoom_at(
-            self.canvas.winfo_width() // 2, self.canvas.winfo_height() // 2, 0.8
-        )
+        self._zoom_to(self.user_zoom - 0.25)
 
     def on_mouse_wheel(self, evt):
         if self.current_image is None:
             return
-        self._zoom_at(evt.x, evt.y, 1.1 if evt.delta > 0 else 1 / 1.1)
+        delta = 0.10 if evt.delta > 0 else -0.10
+        self._zoom_to(self.user_zoom + delta, evt.x, evt.y)
 
-    def _zoom_at(self, cx, cy, factor):
+    def _zoom_to(self, new_zoom, cx=None, cy=None):
         if self.current_image is None or self.scale <= 0:
             return
+        new_zoom = max(0.5, min(2.5, new_zoom))
+        if new_zoom == self.user_zoom:
+            return
+        if cx is None:
+            cx = self.canvas.winfo_width() // 2
+            cy = self.canvas.winfo_height() // 2
         ix = (cx - self.offset_x) / self.scale
         iy = (cy - self.offset_y) / self.scale
-        self.user_zoom = max(0.05, min(20.0, self.user_zoom * factor))
+        self.user_zoom = new_zoom
         iw, ih = self.current_image.size
         cw = max(self.canvas.winfo_width(), 1)
         ch = max(self.canvas.winfo_height(), 1)
         fit = min(cw / iw, ch / ih, 1.0)
-        new_scale = fit * self.user_zoom
+        new_scale = fit * new_zoom
         dw, dh = int(iw * new_scale), int(ih * new_scale)
         self.pan_x = int(cx - (cw - dw) // 2 - ix * new_scale)
         self.pan_y = int(cy - (ch - dh) // 2 - iy * new_scale)
@@ -1828,9 +1835,9 @@ class Motaka:
                 self.canvas.config(cursor="")
         ix, iy = self.canvas_to_image(evt.x, evt.y)
         if 0 <= ix < self.current_image.width and 0 <= iy < self.current_image.height:
-            self.zoom_var.set(f"({ix}, {iy})  Zoom: {int(self.scale * 100)}%")
+            self.zoom_var.set(f"({ix}, {iy})  Zoom: {int(self.user_zoom * 100)}%")
         else:
-            self.zoom_var.set(f"Zoom: {int(self.scale * 100)}%")
+            self.zoom_var.set(f"Zoom: {int(self.user_zoom * 100)}%")
 
     def _on_adjust_change(self, name, value):
         if self.current_image is None:
