@@ -681,7 +681,8 @@ class Motaka:
 
     def _configure_styles(self):
         style = ttk.Style()
-        style.configure("Sidebar.TButton")
+        style.configure("Sidebar.TButton", padding=(3, 3))
+        style.configure("Accent.TButton", padding=(3, 3))
 
     def _build_ui(self):
         status_frame = tk.Frame(self.root, bg="#050505")
@@ -1783,7 +1784,7 @@ class Motaka:
     def _zoom_to(self, new_zoom, cx=None, cy=None):
         if self.current_image is None or self.scale <= 0:
             return
-        new_zoom = max(0.5, min(2.5, new_zoom))
+        new_zoom = max(0.5, min(3.0, new_zoom))
         if new_zoom == self.user_zoom:
             return
         if cx is None:
