@@ -911,31 +911,40 @@ class Motaka:
         self.filter_frame = frame
         self.filter_visible = False
 
-        for name in ("Grayscale", "Sepia", "Invert"):
+        for name in ("Grayscale", "Sepia", "Invert", "Edge Detect", "Emboss"):
             var = tk.BooleanVar(value=False)
             ttk.Checkbutton(
                 frame,
                 text=name,
                 variable=var,
                 command=lambda n=name: self._on_filter_change(n),
-            ).pack(anchor=tk.W, pady=2)
+            ).pack(anchor=tk.W, pady=1)
             self.filter_vars[name] = var
 
-        lbl = ttk.Label(frame, text="Blur: 0.0", anchor=tk.W)
-        lbl.pack(fill=tk.X, pady=(8, 0))
-        self.filter_labels["Blur"] = lbl
-
-        blur_var = tk.DoubleVar(value=0.0)
-        ttk.Scale(
-            frame,
-            from_=0.0,
-            to=10.0,
-            variable=blur_var,
-            orient=tk.HORIZONTAL,
-            length=180,
-            command=lambda v: self._on_filter_change("Blur"),
-        ).pack(fill=tk.X, pady=(0, 6))
-        self.filter_slider_vars["Blur"] = blur_var
+        sliders = (
+            ("Blur", 0.0, 10.0, 0.0),
+            ("Posterize", 1.0, 8.0, 8.0),
+            ("Pixelate", 1.0, 40.0, 1.0),
+        )
+        for name, lo, hi, default in sliders:
+            if name == "Blur":
+                lbl_text = f"{name}: {default:.1f}"
+            else:
+                lbl_text = f"{name}: {int(default)}"
+            lbl = ttk.Label(frame, text=lbl_text, anchor=tk.W)
+            lbl.pack(fill=tk.X, pady=(6, 0))
+            self.filter_labels[name] = lbl
+            var = tk.DoubleVar(value=default)
+            ttk.Scale(
+                frame,
+                from_=lo,
+                to=hi,
+                variable=var,
+                orient=tk.HORIZONTAL,
+                length=180,
+                command=lambda v, n=name: self._on_filter_change(n),
+            ).pack(fill=tk.X, pady=(0, 4))
+            self.filter_slider_vars[name] = var
 
         btns = ttk.Frame(frame)
         btns.pack(fill=tk.X, pady=(4, 0))
@@ -1944,9 +1953,12 @@ class Motaka:
             self.filtering = True
             self._filter_pre_dirty = self._dirty
             self._dirty = True
-        if name == "Blur":
-            v = self.filter_slider_vars["Blur"].get()
-            self.filter_labels["Blur"].config(text=f"Blur: {v:.1f}")
+        if name in self.filter_labels:
+            v = self.filter_slider_vars[name].get()
+            if name == "Blur":
+                self.filter_labels[name].config(text=f"{name}: {v:.1f}")
+            else:
+                self.filter_labels[name].config(text=f"{name}: {int(v)}")
         if self._filter_job:
             self.root.after_cancel(self._filter_job)
         self._filter_job = self.root.after(30, self._update_filter_preview)
@@ -1982,9 +1994,49 @@ class Motaka:
             else:
                 img = Image.eval(img, lambda p: 255 - p).convert("RGBA")
 
+        if self.filter_vars["Emboss"].get():
+            if img.mode == "RGBA":
+                r, g, b, a = img.split()
+                rgb = Image.merge("RGB", (r, g, b))
+                embossed = rgb.filter(ImageFilter.EMBOSS)
+                r2, g2, b2 = embossed.split()
+                img = Image.merge("RGBA", (r2, g2, b2, a))
+            else:
+                img = img.filter(ImageFilter.EMBOSS).convert("RGBA")
+
+        bits = int(self.filter_slider_vars["Posterize"].get())
+        if bits < 8:
+            bits = max(1, bits)
+            if img.mode == "RGBA":
+                r, g, b, a = img.split()
+                rgb = Image.merge("RGB", (r, g, b))
+                poster = ImageOps.posterize(rgb, bits)
+                r2, g2, b2 = poster.split()
+                img = Image.merge("RGBA", (r2, g2, b2, a))
+            else:
+                img = ImageOps.posterize(img, bits).convert("RGBA")
+
         radius = self.filter_slider_vars["Blur"].get()
         if radius > 0.1:
             img = img.filter(ImageFilter.GaussianBlur(radius=radius))
+
+        block = int(self.filter_slider_vars["Pixelate"].get())
+        if block >= 2:
+            small = img.resize(
+                (max(1, img.width // block), max(1, img.height // block)),
+                Image.NEAREST,
+            )
+            img = small.resize(img.size, Image.NEAREST)
+
+        if self.filter_vars["Edge Detect"].get():
+            if img.mode == "RGBA":
+                r, g, b, a = img.split()
+                rgb = Image.merge("RGB", (r, g, b))
+                edges = rgb.filter(ImageFilter.FIND_EDGES)
+                r2, g2, b2 = edges.split()
+                img = Image.merge("RGBA", (r2, g2, b2, a))
+            else:
+                img = img.filter(ImageFilter.FIND_EDGES).convert("RGBA")
 
         self.current_image = img
         self.refresh()
@@ -1997,10 +2049,15 @@ class Motaka:
         self.filter_base = None
         for name, var in self.filter_vars.items():
             var.set(False)
+        defaults = {"Blur": 0.0, "Posterize": 8.0, "Pixelate": 1.0}
         for name, var in self.filter_slider_vars.items():
-            var.set(0.0)
+            var.set(defaults.get(name, 0.0))
         for name, lbl in self.filter_labels.items():
-            lbl.config(text=f"{name}: 0.0")
+            v = defaults.get(name, 0.0)
+            if name == "Blur":
+                lbl.config(text=f"{name}: {v:.1f}")
+            else:
+                lbl.config(text=f"{name}: {int(v)}")
 
     def apply_filters(self):
         if not self.filtering:
