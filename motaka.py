@@ -1254,6 +1254,14 @@ class Motaka:
         x0, y0 = self._img_to_canvas(ix0, iy0)
         x1, y1 = self._img_to_canvas(ix1, iy1)
         t = 10
+        if x0 - t <= cx <= x0 + t and y0 - t <= cy <= y0 + t:
+            return "tl"
+        if x1 - t <= cx <= x1 + t and y0 - t <= cy <= y0 + t:
+            return "tr"
+        if x0 - t <= cx <= x0 + t and y1 - t <= cy <= y1 + t:
+            return "bl"
+        if x1 - t <= cx <= x1 + t and y1 - t <= cy <= y1 + t:
+            return "br"
         if y0 - t <= cy <= y0 + t and x0 - t <= cx <= x1 + t:
             return "top"
         if y1 - t <= cy <= y1 + t and x0 - t <= cx <= x1 + t:
@@ -1323,44 +1331,129 @@ class Motaka:
             tags="crop_overlay",
         )
 
-        mid_x = (cx0 + cx1) // 2
-        mid_y = (cy0 + cy1) // 2
-        for dx in (-6, 0, 6):
+        min_dim = min(cx1 - cx0, cy1 - cy0)
+        if min_dim >= 20:
+            arm = min(18, min_dim // 3)
+            grip_len = min(16, min_dim // 3)
+            grip_half = 1
+
             self.canvas.create_line(
-                mid_x + dx,
-                cy0 - hs,
-                mid_x + dx,
-                cy0 + hs,
+                cx0,
+                cy0,
+                cx0 + arm,
+                cy0,
                 fill="black",
                 width=2,
+                capstyle=tk.PROJECTING,
                 tags="crop_overlay",
             )
             self.canvas.create_line(
-                mid_x + dx,
-                cy1 - hs,
-                mid_x + dx,
-                cy1 + hs,
+                cx0,
+                cy0,
+                cx0,
+                cy0 + arm,
                 fill="black",
                 width=2,
-                tags="crop_overlay",
-            )
-        for dy in (-6, 0, 6):
-            self.canvas.create_line(
-                cx0 - hs,
-                mid_y + dy,
-                cx0 + hs,
-                mid_y + dy,
-                fill="black",
-                width=2,
+                capstyle=tk.PROJECTING,
                 tags="crop_overlay",
             )
             self.canvas.create_line(
-                cx1 - hs,
-                mid_y + dy,
-                cx1 + hs,
-                mid_y + dy,
+                cx1,
+                cy0,
+                cx1 - arm,
+                cy0,
                 fill="black",
                 width=2,
+                capstyle=tk.PROJECTING,
+                tags="crop_overlay",
+            )
+            self.canvas.create_line(
+                cx1,
+                cy0,
+                cx1,
+                cy0 + arm,
+                fill="black",
+                width=2,
+                capstyle=tk.PROJECTING,
+                tags="crop_overlay",
+            )
+            self.canvas.create_line(
+                cx0,
+                cy1,
+                cx0 + arm,
+                cy1,
+                fill="black",
+                width=2,
+                capstyle=tk.PROJECTING,
+                tags="crop_overlay",
+            )
+            self.canvas.create_line(
+                cx0,
+                cy1,
+                cx0,
+                cy1 - arm,
+                fill="black",
+                width=2,
+                capstyle=tk.PROJECTING,
+                tags="crop_overlay",
+            )
+            self.canvas.create_line(
+                cx1,
+                cy1,
+                cx1 - arm,
+                cy1,
+                fill="black",
+                width=2,
+                capstyle=tk.PROJECTING,
+                tags="crop_overlay",
+            )
+            self.canvas.create_line(
+                cx1,
+                cy1,
+                cx1,
+                cy1 - arm,
+                fill="black",
+                width=2,
+                capstyle=tk.PROJECTING,
+                tags="crop_overlay",
+            )
+
+            mid_x = (cx0 + cx1) // 2
+            mid_y = (cy0 + cy1) // 2
+            self.canvas.create_rectangle(
+                mid_x - grip_len // 2,
+                cy0 - grip_half,
+                mid_x + grip_len // 2,
+                cy0 + grip_half,
+                fill="black",
+                outline="",
+                tags="crop_overlay",
+            )
+            self.canvas.create_rectangle(
+                mid_x - grip_len // 2,
+                cy1 - grip_half,
+                mid_x + grip_len // 2,
+                cy1 + grip_half,
+                fill="black",
+                outline="",
+                tags="crop_overlay",
+            )
+            self.canvas.create_rectangle(
+                cx0 - grip_half,
+                mid_y - grip_len // 2,
+                cx0 + grip_half,
+                mid_y + grip_len // 2,
+                fill="black",
+                outline="",
+                tags="crop_overlay",
+            )
+            self.canvas.create_rectangle(
+                cx1 - grip_half,
+                mid_y - grip_len // 2,
+                cx1 + grip_half,
+                mid_y + grip_len // 2,
+                fill="black",
+                outline="",
                 tags="crop_overlay",
             )
 
@@ -1846,7 +1939,11 @@ class Motaka:
             return
         if self.crop_mode and not self._crop_dragging:
             handle = self._hit_crop_handle(evt.x, evt.y)
-            if handle in ("top", "bottom"):
+            if handle in ("tl", "br"):
+                self.canvas.config(cursor="size_nw_se")
+            elif handle in ("tr", "bl"):
+                self.canvas.config(cursor="size_ne_sw")
+            elif handle in ("top", "bottom"):
                 self.canvas.config(cursor="sb_v_double_arrow")
             elif handle in ("left", "right"):
                 self.canvas.config(cursor="sb_h_double_arrow")
@@ -2250,25 +2347,22 @@ class Motaka:
             ix, iy = self.canvas_to_image(evt.x, evt.y)
             ox0, oy0, ox1, oy1 = self._crop_drag_orig
             W, H = self.current_image.size
-            if self._crop_dragging == "top":
-                x0, y0, x1, y1 = ox0, iy, ox1, oy1
-            elif self._crop_dragging == "bottom":
-                x0, y0, x1, y1 = ox0, oy0, ox1, iy
-            elif self._crop_dragging == "left":
-                x0, y0, x1, y1 = ix, oy0, ox1, oy1
-            else:
-                x0, y0, x1, y1 = ox0, oy0, ix, oy1
+            handle = self._crop_dragging
+            y0 = iy if handle in ("top", "tl", "tr") else oy0
+            y1 = iy if handle in ("bottom", "bl", "br") else oy1
+            x0 = ix if handle in ("left", "tl", "bl") else ox0
+            x1 = ix if handle in ("right", "tr", "br") else ox1
             x0 = max(0, min(x0, W))
             y0 = max(0, min(y0, H))
             x1 = max(0, min(x1, W))
             y1 = max(0, min(y1, H))
             if x1 - x0 < 5:
-                if self._crop_dragging == "left":
+                if handle in ("left", "tl", "bl"):
                     x0 = x1 - 5
                 else:
                     x1 = x0 + 5
             if y1 - y0 < 5:
-                if self._crop_dragging == "top":
+                if handle in ("top", "tl", "tr"):
                     y0 = y1 - 5
                 else:
                     y1 = y0 + 5
